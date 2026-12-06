@@ -23,6 +23,9 @@ type Config struct {
 	AccessTTL    time.Duration
 	RefreshTTL   time.Duration
 	CookieSecure bool
+
+	// UploadDir is where processed images are stored (a Docker volume in production).
+	UploadDir string
 }
 
 // Load reads configuration from the environment and validates it.
@@ -39,6 +42,7 @@ func load(getenv func(string) string) (Config, error) {
 		JWTSecret:       getenv("JWT_SECRET"),
 		AccessTTL:       15 * time.Minute,
 		RefreshTTL:      7 * 24 * time.Hour,
+		UploadDir:       valueOr(getenv("UPLOAD_DIR"), "./uploads"),
 	}
 
 	port, err := strconv.Atoi(valueOr(getenv("API_PORT"), "8081"))

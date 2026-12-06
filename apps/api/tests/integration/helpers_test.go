@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"math/rand/v2"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -71,14 +72,15 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f := &fixture{db: conn.Gorm, restaurantID: id.New(), branchID: id.New(), roles: map[string]uuid.UUID{}}
-	f.app = server.New(server.Deps{
+	f.app, err = server.New(server.Deps{
 		Pinger: conn, Gorm: conn.Gorm,
 		Config: config.Config{
 			JWTSecret: "integration-test-secret-0123456789abcdef", AccessTTL: 15 * time.Minute, RefreshTTL: 7 * 24 * time.Hour,
-			CookieSecure: true,
+			CookieSecure: true, UploadDir: t.TempDir(),
 		},
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
+	must(t, err)
 
 	must(t, f.db.Exec(`INSERT INTO restaurants (id, name) VALUES (?, 'Test Restaurant')`, f.restaurantID).Error)
 	must(t, f.db.Exec(`INSERT INTO branches (id, restaurant_id, name) VALUES (?, ?, 'Test Branch')`, f.branchID, f.restaurantID).Error)
@@ -92,6 +94,8 @@ func newFixture(t *testing.T) *fixture {
 	t.Cleanup(func() {
 		for _, q := range []string{
 			`DELETE FROM audit_logs WHERE restaurant_id = ?`,
+			`DELETE FROM menu_items WHERE restaurant_id = ?`,
+			`DELETE FROM menu_categories WHERE restaurant_id = ?`,
 			`DELETE FROM tables WHERE restaurant_id = ?`,
 			`DELETE FROM zones WHERE restaurant_id = ?`,
 			`DELETE FROM refresh_tokens WHERE user_id IN (SELECT id FROM users WHERE restaurant_id = ?)`,
@@ -136,6 +140,30 @@ func (f *fixture) addUser(t *testing.T, role string) (username string, userID uu
 	must(t, f.db.Create(&u).Error)
 	must(t, f.db.Create(&users.UserRole{UserID: u.ID, RoleID: f.roles[role]}).Error)
 	return u.Username, u.ID
+}
+
+// upload sends a multipart request with one file field.
+func (f *fixture) upload(t *testing.T, method, path, token, field, filename string, content []byte) response {
+	t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	part, err := mw.CreateFormFile(field, filename)
+	must(t, err)
+	_, err = part.Write(content)
+	must(t, err)
+	must(t, mw.Close())
+	req := httptest.NewRequest(method, "/api/v1"+path, &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := f.app.Test(req, fiber.TestConfig{Timeout: 0})
+	must(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	raw, _ := io.ReadAll(resp.Body)
+	out := response{status: resp.StatusCode, raw: string(raw)}
+	_ = json.Unmarshal(raw, &out.env)
+	return out
 }
 
 func (f *fixture) do(t *testing.T, method, path, token string, body any, cookies ...*http.Cookie) response {

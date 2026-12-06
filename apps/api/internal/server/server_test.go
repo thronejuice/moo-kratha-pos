@@ -19,7 +19,13 @@ func (f fakeDB) PingContext(context.Context) error { return f.err }
 
 func call(t *testing.T, db fakeDB, path string) (int, httpx.Envelope) {
 	t.Helper()
-	app := New(Deps{Pinger: db, Config: config.Config{JWTSecret: "0123456789abcdef0123456789abcdef"}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	app, err := New(Deps{
+		Pinger: db, Config: config.Config{JWTSecret: "0123456789abcdef0123456789abcdef", UploadDir: t.TempDir()},
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	resp, err := app.Test(httptest.NewRequest("GET", path, nil))
 	if err != nil {
 		t.Fatalf("request failed: %v", err)

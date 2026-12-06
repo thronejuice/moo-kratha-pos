@@ -21,6 +21,16 @@ const MESSAGES: Record<string, string> = {
   TABLE_IN_USE: "โต๊ะนี้เคยถูกใช้งานแล้ว ลบไม่ได้ ให้ปิดใช้งานแทน",
   INVALID_ZONE: "ไม่พบโซนที่เลือก",
   SETTINGS_NOT_FOUND: "ไม่พบข้อมูลร้านหรือสาขา",
+  CATEGORY_NOT_FOUND: "ไม่พบหมวดหมู่",
+  CATEGORY_NAME_TAKEN: "มีหมวดหมู่ชื่อนี้อยู่แล้ว",
+  CATEGORY_NOT_EMPTY: "หมวดหมู่นี้ยังมีเมนูอยู่ ให้ย้ายหรือลบเมนูก่อน หรือปิดใช้งานหมวดหมู่แทน",
+  INVALID_CATEGORY: "ไม่พบหมวดหมู่ที่เลือก",
+  ITEM_NOT_FOUND: "ไม่พบเมนู",
+  ITEM_NAME_TAKEN: "มีเมนูชื่อนี้ในหมวดหมู่นี้แล้ว",
+  ITEM_IN_USE: "เมนูนี้เคยถูกใช้งานแล้ว ลบไม่ได้ ให้ปิดใช้งานแทน",
+  IMAGE_TOO_LARGE: "รูปต้องมีขนาดไม่เกิน 2 MB",
+  IMAGE_UNSUPPORTED: "รองรับเฉพาะไฟล์ JPEG, PNG และ WebP",
+  IMAGE_CORRUPT: "อ่านไฟล์รูปไม่ได้ กรุณาเลือกไฟล์อื่น",
   VALIDATION_ERROR: "ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง",
 };
 
