@@ -19,6 +19,7 @@ import (
 	"moo-kratha-pos/api/internal/imaging"
 	"moo-kratha-pos/api/internal/menu"
 	"moo-kratha-pos/api/internal/packages"
+	"moo-kratha-pos/api/internal/sessions"
 	"moo-kratha-pos/api/internal/settings"
 	"moo-kratha-pos/api/internal/users"
 )
@@ -71,6 +72,13 @@ func New(d Deps) (*fiber.App, error) {
 	menuH.RegisterAdmin(admin)
 	menuH.RegisterPublic(v1)
 	packages.NewHandler(d.Gorm).Register(admin)
+
+	loc, err := time.LoadLocation(d.Config.Timezone)
+	if err != nil {
+		return nil, err
+	}
+	pos := v1.Group("/pos", authH.Authenticate())
+	sessions.NewHandler(d.Gorm, loc).Register(pos)
 
 	return app, nil
 }

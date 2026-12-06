@@ -41,6 +41,14 @@ const MESSAGES: Record<string, string> = {
   INVALID_GUEST_TYPE: "ประเภทลูกค้าที่เลือกใช้ไม่ได้",
   HEIGHT_RANGE_OVERLAP: "ช่วงความสูงทับซ้อนกับประเภทลูกค้าอื่นที่เปิดใช้งานอยู่",
   INVALID_ITEM: "รายการเมนูที่เลือกใช้ไม่ได้ (ต้องเป็นเมนูตามประเภทที่กำหนดและยังเปิดขายอยู่)",
+  SESSION_NOT_FOUND: "ไม่พบ session ของโต๊ะนี้",
+  SESSION_NOT_OPEN: "session นี้ปิดไปแล้ว",
+  SESSION_NOT_ACTIVE: "ต่อเวลาได้เฉพาะ session ที่กำลังใช้งานอยู่",
+  TABLE_OCCUPIED: "โต๊ะนี้มีลูกค้าอยู่แล้ว",
+  TABLE_DISABLED: "โต๊ะนี้ถูกปิดใช้งาน",
+  TABLE_CLEANING: "โต๊ะนี้กำลังรอทำความสะอาด",
+  TABLE_NOT_CLEANING: "โต๊ะนี้ไม่ได้อยู่ในสถานะรอทำความสะอาด",
+  INVALID_PACKAGE: "แพ็กเกจที่เลือกใช้ไม่ได้",
   VALIDATION_ERROR: "ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง",
 };
 

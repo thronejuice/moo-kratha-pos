@@ -33,7 +33,7 @@ describe("safeNext", () => {
       "/\\evil.example",
       "admin",
     ]) {
-      expect(safeNext(bad)).toBe("/admin/users");
+      expect(safeNext(bad)).toBe("/admin");
     }
   });
 });

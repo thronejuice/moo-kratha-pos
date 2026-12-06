@@ -24,7 +24,8 @@ type Restaurant struct {
 	Name              string    `json:"name"`
 	VATRate           float64   `gorm:"column:vat_rate" json:"vat_rate"`
 	ServiceChargeRate float64   `gorm:"column:service_charge_rate" json:"service_charge_rate"`
-	RoundingMode      string    `json:"rounding_mode"` // none | baht (applies to the final total only)
+	RoundingMode      string    `json:"rounding_mode"`    // none | baht (applies to the final total only)
+	RequireCleaning   bool      `json:"require_cleaning"` // a released table waits in "cleaning" until staff mark it ready
 	UpdatedAt         time.Time `json:"updated_at"`
 }
 
@@ -49,6 +50,7 @@ type RestaurantInput struct {
 	VATRate           *float64 `json:"vat_rate" validate:"omitempty,gte=0,lte=100"`
 	ServiceChargeRate *float64 `json:"service_charge_rate" validate:"omitempty,gte=0,lte=100"`
 	RoundingMode      *string  `json:"rounding_mode" validate:"omitempty,oneof=none baht"`
+	RequireCleaning   *bool    `json:"require_cleaning"`
 }
 
 // BranchInput holds optional changes; nil fields are left unchanged.
@@ -124,6 +126,9 @@ func (s *Service) UpdateRestaurant(ctx context.Context, p *authz.Principal, in R
 		}
 		if in.RoundingMode != nil {
 			upd["rounding_mode"] = *in.RoundingMode
+		}
+		if in.RequireCleaning != nil {
+			upd["require_cleaning"] = *in.RequireCleaning
 		}
 		if len(upd) > 0 {
 			if err := tx.Table("restaurants").Where("id = ?", p.RestaurantID).Updates(upd).Error; err != nil {

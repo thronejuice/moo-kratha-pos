@@ -643,6 +643,201 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pos/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every table of the branch with its derived status (permission sessions.read)
+         * @description Status is derived from the open session and the server clock: available, occupied, warning, expired,
+         *     payment_pending, cleaning or disabled. Nothing is stored for warning or expired.
+         */
+        get: operations["getTableBoard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pos/tables/{id}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open a table by starting a dining session (permission sessions.write)
+         * @description The server sets started_at and expires_at from the package duration. The package is fixed for the session.
+         *     Errors: TABLE_OCCUPIED, TABLE_DISABLED, TABLE_CLEANING (409), INVALID_PACKAGE and INVALID_GUEST_TYPE (400).
+         */
+        post: operations["openTable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pos/tables/{id}/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish cleaning so the table can be opened again (permission sessions.write)
+         * @description TABLE_NOT_CLEANING (409) if the table is not waiting to be cleaned.
+         */
+        post: operations["markTableReady"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pos/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Session detail with guests, extensions and moves (permission sessions.read) */
+        get: operations["getSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pos/sessions/{id}/timer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Timer state from the server clock (permission sessions.read)
+         * @description Browsers count down toward expires_at but the server decides when a session has expired.
+         */
+        get: operations["getSessionTimer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pos/sessions/{id}/guests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the head counts of an open session (permission sessions.write)
+         * @description Types not listed are removed. A type that stays keeps its original price percent. The time does not change.
+         */
+        put: operations["setSessionGuests"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pos/sessions/{id}/extend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add 15, 30 or 60 minutes (permission sessions.extend)
+         * @description The new end is counted from the later of the old end and now. SESSION_NOT_ACTIVE (409) unless the session is active.
+         */
+        post: operations["extendSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pos/sessions/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Seat the session at another free table (permission sessions.write)
+         * @description The old table goes to cleaning when restaurant.require_cleaning is true.
+         */
+        post: operations["moveSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pos/sessions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an open session, for example one opened at the wrong table (permission sessions.cancel)
+         * @description A reason is required. The table becomes available at once.
+         */
+        post: operations["cancelSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -881,6 +1076,8 @@ export interface components {
             service_charge_rate: number;
             /** @enum {string} */
             rounding_mode: "none" | "baht";
+            /** @description A released table waits in cleaning until staff mark it ready */
+            require_cleaning: boolean;
             /** Format: date-time */
             updated_at: string;
         };
@@ -892,6 +1089,171 @@ export interface components {
             phone: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        Guest: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            guest_type_id: string;
+            /** @description Name frozen when the guest type was added */
+            type_name: string;
+            /** @description Percent of the package price */
+            price_percent: number;
+            count: number;
+        };
+        SessionExtension: {
+            /** Format: uuid */
+            id: string;
+            minutes: number;
+            reason: string;
+            /** Format: date-time */
+            previous_expires_at: string;
+            /** Format: date-time */
+            new_expires_at: string;
+            /** Format: uuid */
+            created_by: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        SessionMove: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            from_table_id: string;
+            /** Format: uuid */
+            to_table_id: string;
+            /** Format: uuid */
+            moved_by: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        DiningSession: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            table_id: string;
+            /** @description Per branch and day, e.g. S-20261206-0001 */
+            session_number: string;
+            /** Format: uuid */
+            package_id: string;
+            package_name: string;
+            /** @description Adult price frozen at opening */
+            package_price: number;
+            /** Format: date-time */
+            started_at: string;
+            duration_minutes: number;
+            warning_offsets_minutes: number[];
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            closed_at: string | null;
+            /** @enum {string} */
+            status: "active" | "payment_pending" | "completed" | "cancelled";
+            cancel_reason: string | null;
+            /** Format: uuid */
+            opened_by: string | null;
+            /** Format: uuid */
+            closed_by: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            guests: components["schemas"]["Guest"][];
+            extensions: components["schemas"]["SessionExtension"][];
+            moves: components["schemas"]["SessionMove"][];
+        };
+        DiningSessionResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["DiningSession"];
+        };
+        Timer: {
+            /** Format: uuid */
+            session_id: string;
+            /** @enum {string} */
+            status: "occupied" | "warning" | "expired" | "payment_pending" | "completed" | "cancelled";
+            /** Format: date-time */
+            server_time: string;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            duration_minutes: number;
+            remaining_seconds: number;
+            overdue_seconds: number;
+            warning_offsets_minutes: number[];
+            /** Format: date-time */
+            next_warning_at: string | null;
+        };
+        TimerResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["Timer"];
+        };
+        TableCardSession: {
+            /** Format: uuid */
+            id: string;
+            session_number: string;
+            package_name: string;
+            guest_total: number;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            remaining_seconds: number;
+        };
+        TableCard: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            seats: number;
+            /** Format: uuid */
+            zone_id: string | null;
+            /** @enum {string} */
+            status: "available" | "occupied" | "warning" | "expired" | "payment_pending" | "cleaning" | "disabled";
+            /** Format: date-time */
+            cleaning_since: string | null;
+            session: components["schemas"]["TableCardSession"] | null;
+        };
+        Dashboard: {
+            /** Format: date-time */
+            server_time: string;
+            zones: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
+            tables: components["schemas"]["TableCard"][];
+        };
+        DashboardResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["Dashboard"];
+        };
+        SessionGuestInput: {
+            /** Format: uuid */
+            guest_type_id: string;
+            count: number;
+        };
+        OpenTableRequest: {
+            /** Format: uuid */
+            package_id: string;
+            guests: components["schemas"]["SessionGuestInput"][];
+        };
+        SetGuestsRequest: {
+            guests: components["schemas"]["SessionGuestInput"][];
+        };
+        ExtendRequest: {
+            /** @enum {integer} */
+            minutes: 15 | 30 | 60;
+            reason?: string;
+        };
+        MoveRequest: {
+            /** Format: uuid */
+            table_id: string;
+        };
+        CancelRequest: {
+            reason: string;
         };
         Settings: {
             restaurant: components["schemas"]["Restaurant"];
@@ -908,6 +1270,7 @@ export interface components {
             service_charge_rate?: number;
             /** @enum {string} */
             rounding_mode?: "none" | "baht";
+            require_cleaning?: boolean;
         };
         UpdateBranchRequest: {
             name?: string;
@@ -1118,7 +1481,7 @@ export interface components {
         };
     };
     responses: {
-        /** @description Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT, PACKAGE_NOT_FOUND, PACKAGE_NAME_TAKEN, PACKAGE_IN_USE, GUEST_TYPE_NOT_FOUND, GUEST_TYPE_NAME_TAKEN, GUEST_TYPE_IN_USE, HEIGHT_RANGE_OVERLAP. */
+        /** @description Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT, PACKAGE_NOT_FOUND, PACKAGE_NAME_TAKEN, PACKAGE_IN_USE, GUEST_TYPE_NOT_FOUND, GUEST_TYPE_NAME_TAKEN, GUEST_TYPE_IN_USE, HEIGHT_RANGE_OVERLAP, SESSION_NOT_FOUND, SESSION_NOT_OPEN, SESSION_NOT_ACTIVE, TABLE_OCCUPIED, TABLE_DISABLED, TABLE_CLEANING, TABLE_NOT_CLEANING, INVALID_PACKAGE. */
         Error: {
             headers: {
                 [name: string]: unknown;
@@ -2465,6 +2828,261 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    getTableBoard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    openTable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenTableRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiningSessionResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    markTableReady: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiningSessionResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getSessionTimer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimerResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    setSessionGuests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetGuestsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiningSessionResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    extendSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtendRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiningSessionResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    moveSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiningSessionResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    cancelSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiningSessionResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
 }

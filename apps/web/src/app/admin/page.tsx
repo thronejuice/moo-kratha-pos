@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { AdminHome } from "@/features/auth/admin-home";
 
 export default function AdminIndex() {
-  redirect("/admin/users");
+  return <AdminHome />;
 }
