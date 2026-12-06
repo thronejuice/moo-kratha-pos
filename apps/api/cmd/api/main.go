@@ -1,0 +1,62 @@
+// Command api runs the HTTP API server.
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"moo-kratha-pos/api/internal/config"
+	"moo-kratha-pos/api/internal/database"
+	"moo-kratha-pos/api/internal/server"
+)
+
+func main() {
+	// Probe mode for container health checks (distroless image has no curl).
+	if len(os.Args) > 1 && os.Args[1] == "-healthcheck" {
+		os.Exit(probe())
+	}
+
+	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if err := run(log); err != nil {
+		log.Error("api stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(log *slog.Logger) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	db, err := database.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+
+	app := server.New(server.Deps{DB: db, Logger: log})
+
+	errCh := make(chan error, 1)
+	go func() {
+		log.Info("api listening", "port", cfg.APIPort, "env", cfg.AppEnv)
+		errCh <- app.Listen(fmt.Sprintf(":%d", cfg.APIPort))
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		log.Info("shutting down")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+		defer cancel()
+		return app.ShutdownWithContext(shutdownCtx)
+	}
+}

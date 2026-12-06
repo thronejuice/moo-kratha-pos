@@ -1,0 +1,74 @@
+# CI stack for an 8 GB machine.
+#   Jenkins + CI database:          docker compose up -d
+#   + SonarQube (when scanning):     docker compose --profile sonar up -d
+#   Stop SonarQube to free RAM:      docker compose --profile sonar stop sonarqube sonar-db
+name: moo-kratha-ci
+
+services:
+  jenkins:
+    build: ./jenkins
+    container_name: jenkins
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      JAVA_OPTS: "-Xms256m -Xmx512m"
+    mem_limit: 1536m # JVM + go/node builds run inside this container
+    volumes:
+      - jenkins_home:/var/jenkins_home
+
+  # Throwaway database for integration tests; data lives in RAM and resets on restart.
+  ci-postgres:
+    image: postgres:18-alpine
+    container_name: ci-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ci
+      POSTGRES_PASSWORD: ci_only_not_secret
+      POSTGRES_DB: moo_kratha_test
+      TZ: UTC
+    tmpfs:
+      - /var/lib/postgresql:size=256m
+    mem_limit: 256m
+
+  sonar-db:
+    image: postgres:18-alpine
+    profiles: ["sonar"]
+    container_name: sonar-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sonar
+      POSTGRES_PASSWORD: ${SONAR_DB_PASSWORD:?set SONAR_DB_PASSWORD in ci/.env}
+      POSTGRES_DB: sonar
+    mem_limit: 256m
+    volumes:
+      - sonar_db:/var/lib/postgresql
+
+  sonarqube:
+    image: sonarqube:community
+    profiles: ["sonar"]
+    container_name: sonarqube
+    restart: unless-stopped
+    depends_on:
+      - sonar-db
+    ports:
+      - "9000:9000"
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonar
+      SONAR_JDBC_USERNAME: sonar
+      SONAR_JDBC_PASSWORD: ${SONAR_DB_PASSWORD:?set SONAR_DB_PASSWORD in ci/.env}
+      SONAR_WEB_JAVAOPTS: "-Xms128m -Xmx512m"
+      SONAR_CE_JAVAOPTS: "-Xms128m -Xmx512m"
+      SONAR_SEARCH_JAVAOPTS: "-Xms512m -Xmx512m"
+    mem_limit: 2500m
+    volumes:
+      - sonar_data:/opt/sonarqube/data
+      - sonar_extensions:/opt/sonarqube/extensions
+      - sonar_logs:/opt/sonarqube/logs
+
+volumes:
+  jenkins_home:
+  sonar_db:
+  sonar_data:
+  sonar_extensions:
+  sonar_logs:

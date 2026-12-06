@@ -1,0 +1,11 @@
+{
+  "name": "moo-kratha-pos",
+  "private": true,
+  "packageManager": "pnpm@12.26.0",
+  "scripts": {
+    "web:dev": "pnpm --filter web dev",
+    "web:lint": "pnpm --filter web lint",
+    "web:test": "pnpm --filter web test",
+    "web:build": "pnpm --filter web build"
+  }
+}

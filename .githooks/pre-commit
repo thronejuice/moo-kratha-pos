@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Fast checks on staged files only: format + lint.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+staged=$(git diff --cached --name-only --diff-filter=ACM)
+
+if echo "$staged" | grep -q '^apps/api/.*\.go$'; then
+  echo "[pre-commit] api: gofmt + golangci-lint"
+  unformatted=$(cd apps/api && gofmt -l .)
+  if [ -n "$unformatted" ]; then
+    echo "Run gofmt on:"; echo "$unformatted"; exit 1
+  fi
+  (cd apps/api && golangci-lint run ./...)
+fi
+
+if echo "$staged" | grep -q '^apps/web/'; then
+  echo "[pre-commit] web: prettier + eslint"
+  (cd apps/web && pnpm --silent format:check && pnpm --silent lint)
+fi

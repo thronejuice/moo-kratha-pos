@@ -1,0 +1,84 @@
+openapi: 3.1.0
+info:
+  title: Moo Kratha POS API
+  version: 0.1.0
+  description: |
+    Contract-first API specification (PLAN.md section 11).
+    Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
+servers:
+  - url: /api/v1
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Liveness probe. Does not check dependencies.
+      tags: [system]
+      responses:
+        "200":
+          description: Process is running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusResponse"
+  /ready:
+    get:
+      operationId: getReady
+      summary: Readiness probe. Checks the database.
+      tags: [system]
+      responses:
+        "200":
+          description: Ready to serve traffic
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusResponse"
+        "503":
+          description: A dependency is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  schemas:
+    Status:
+      type: object
+      required: [status, server_time]
+      properties:
+        status:
+          type: string
+          enum: [ok, ready]
+        server_time:
+          type: string
+          format: date-time
+          description: Server time in UTC
+        checks:
+          type: object
+          additionalProperties:
+            type: string
+    StatusResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: "#/components/schemas/Status"
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          examples: [DATABASE_UNAVAILABLE, NOT_FOUND, INTERNAL_ERROR]
+        message:
+          type: string
+    ErrorResponse:
+      type: object
+      required: [success, error]
+      properties:
+        success:
+          type: boolean
+          const: false
+        error:
+          $ref: "#/components/schemas/ApiError"
