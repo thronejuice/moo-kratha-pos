@@ -62,9 +62,9 @@ func TestRolesEndpointListsSixSystemRoles(t *testing.T) {
 	if len(roles) != 6 || roles[0].Code != "owner" || roles[5].Code != "kitchen" {
 		t.Fatalf("unexpected roles: %+v", roles)
 	}
-	// Kitchen is the least privileged role: read-only menu access, and never a null permission list.
-	if len(roles[5].Permissions) != 1 || roles[5].Permissions[0] != "menu.read" {
-		t.Fatalf("kitchen should only hold menu.read: %+v", roles[5])
+	// Kitchen is the least privileged role: menu and orders only, and never a null permission list.
+	if got := strings.Join(roles[5].Permissions, ","); got != "menu.read,orders.read,orders.write" {
+		t.Fatalf("kitchen permissions: %+v", roles[5])
 	}
 }
 

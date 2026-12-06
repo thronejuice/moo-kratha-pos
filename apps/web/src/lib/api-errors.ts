@@ -49,6 +49,12 @@ const MESSAGES: Record<string, string> = {
   TABLE_CLEANING: "โต๊ะนี้กำลังรอทำความสะอาด",
   TABLE_NOT_CLEANING: "โต๊ะนี้ไม่ได้อยู่ในสถานะรอทำความสะอาด",
   INVALID_PACKAGE: "แพ็กเกจที่เลือกใช้ไม่ได้",
+  ORDER_ITEM_NOT_FOUND: "ไม่พบรายการอาหารนี้",
+  SESSION_EXPIRED: "หมดเวลารับประทานแล้ว ต้องให้ผู้จัดการอนุมัติจึงจะสั่งเพิ่มได้",
+  SESSION_HAS_ORDERS: "โต๊ะนี้มีออเดอร์อยู่ ยกเลิกรายการอาหารก่อน หรือใช้ย้ายโต๊ะแทน",
+  ITEM_NOT_IN_PACKAGE: "เมนูนี้ไม่อยู่ในแพ็กเกจของโต๊ะนี้",
+  INVALID_TRANSITION: "เปลี่ยนสถานะรายการนี้ตามลำดับไม่ได้",
+  ITEM_ALREADY_CANCELLED: "รายการนี้ถูกยกเลิกไปแล้ว",
   VALIDATION_ERROR: "ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง",
 };
 

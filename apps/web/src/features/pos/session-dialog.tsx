@@ -14,6 +14,8 @@ import { api } from "@/lib/api-client";
 import { errorMessage } from "@/lib/api-errors";
 import type { components } from "@/lib/api/schema";
 
+import { OrderForm } from "./order-form";
+import { OrderPanel } from "./order-panel";
 import { GuestCounts, type GuestType, toGuestInputs } from "./guest-counts";
 import {
   type DiningSession,
@@ -25,7 +27,7 @@ import {
 } from "./pos-types";
 
 type Timer = components["schemas"]["Timer"];
-type Mode = "view" | "guests" | "move" | "cancel";
+type Mode = "view" | "guests" | "move" | "cancel" | "order";
 
 export function SessionDialog({
   sessionId,
@@ -52,6 +54,8 @@ export function SessionDialog({
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [packageItems, setPackageItems] = useState<Set<string>>(new Set());
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const load = useCallback(async () => {
     const [s, t] = await Promise.all([
@@ -90,6 +94,16 @@ export function SessionDialog({
     await load();
   }
 
+  async function startOrder() {
+    const pkg =
+      session &&
+      (await api.GET("/admin/packages/{id}", { params: { path: { id: session.package_id } } }));
+    if (!pkg || pkg.error || !pkg.data) return setError(errorMessage(pkg?.error));
+    setPackageItems(new Set(pkg.data.data.item_ids));
+    setError(null);
+    setMode("order");
+  }
+
   async function startGuests() {
     const g = await api.GET("/admin/guest-types");
     if (g.error || !g.data) return setError(errorMessage(g.error));
@@ -113,7 +127,7 @@ export function SessionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             โต๊ะ {table?.code ?? "…"}{" "}
@@ -187,6 +201,11 @@ export function SessionDialog({
                   </div>
                 )}
                 <div className="flex flex-wrap gap-2">
+                  {can("orders.write") && session.status === "active" && (
+                    <Button size="sm" onClick={() => void startOrder()}>
+                      สั่งอาหาร
+                    </Button>
+                  )}
                   {can("sessions.write") && (
                     <>
                       <Button size="sm" variant="outline" onClick={() => void startGuests()}>
@@ -218,6 +237,19 @@ export function SessionDialog({
                   )}
                 </div>
               </div>
+            )}
+
+            {mode === "order" && (
+              <OrderForm
+                sessionId={sessionId}
+                packageItemIds={packageItems}
+                onBack={() => setMode("view")}
+                onDone={() => {
+                  setMode("view");
+                  setRefreshKey((k) => k + 1);
+                  onChanged();
+                }}
+              />
             )}
 
             {mode === "guests" && (
@@ -317,6 +349,16 @@ export function SessionDialog({
                   </Button>
                 </div>
               </form>
+            )}
+            {mode === "view" && can("orders.read") && (
+              <OrderPanel
+                sessionId={sessionId}
+                canWrite={can("orders.write")}
+                canCancelStarted={can("orders.cancel")}
+                open={isOpen}
+                refreshKey={refreshKey}
+                onChanged={onChanged}
+              />
             )}
             {!isOpen && <p className="text-muted-foreground text-sm">session นี้ปิดแล้ว</p>}
           </div>
