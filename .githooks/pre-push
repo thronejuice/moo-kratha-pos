@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Unit tests and type checks before code leaves the machine.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+echo "[pre-push] api: go test"
+(cd apps/api && go test ./...)
+
+echo "[pre-push] web: typecheck + vitest"
+(cd apps/web && pnpm --silent typecheck && pnpm --silent test)

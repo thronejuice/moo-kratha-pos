@@ -1,0 +1,24 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Go
+apps/api/coverage.out
+apps/api/bin/
+
+# Sonar
+.scannerwork/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

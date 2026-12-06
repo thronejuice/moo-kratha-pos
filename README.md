@@ -1,0 +1,118 @@
+# Moo Kratha POS
+
+ระบบ POS และบริหารจัดการร้านหมูกะทะ (Next.js + Go Fiber + PostgreSQL) รายละเอียดทั้งหมดอยู่ใน [PLAN.md](PLAN.md)
+
+**สถานะ:** Phase 0 — Foundation
+
+## โครงสร้าง
+
+```text
+apps/api      Go Fiber API (GORM, goose migrations, UUID v7)
+apps/web      Next.js App Router + TypeScript + Tailwind + shadcn/ui
+infra/nginx   Reverse proxy: /api/* -> api, ที่เหลือ -> web (same-origin)
+ci/           Jenkins + SonarQube + ci-postgres (Docker Compose)
+.githooks/    pre-commit, commit-msg, pre-push
+```
+
+## เครื่องมือที่ต้องมี
+
+Go 1.27+, Node.js 26+, pnpm 12+, golangci-lint 2.x, Docker + Docker Compose
+
+ถ้าติดตั้งไว้ใน `~/.local` ให้เพิ่มใน `~/.bashrc`:
+
+```bash
+export PATH="$HOME/.local/go/bin:$HOME/go/bin:$HOME/.local/node/bin:$HOME/.local/bin:$PATH"
+```
+
+## เริ่มต้นครั้งแรก
+
+```bash
+cp .env.example .env              # แล้วแก้รหัสผ่าน
+git config core.hooksPath .githooks
+pnpm install
+```
+
+## พัฒนาบนเครื่อง (ประหยัด RAM: รันแค่ Postgres ใน Docker)
+
+```bash
+docker compose up -d postgres
+set -a && . ./.env && set +a
+
+cd apps/api
+go run ./cmd/migrate up           # apply migrations
+go run ./cmd/api                  # http://localhost:8081/api/v1/health
+
+cd ../web
+pnpm dev                          # http://localhost:3000 (proxy /api -> :8081)
+```
+
+## รันแบบ production-like
+
+```bash
+docker compose up -d --build      # http://localhost
+```
+
+## คำสั่งตรวจคุณภาพ
+
+| งาน | API (`apps/api`) | Web (`apps/web`) |
+|---|---|---|
+| Format | `gofmt -w .` | `pnpm format` |
+| Lint | `golangci-lint run ./...` | `pnpm lint` |
+| Typecheck | `go vet ./...` | `pnpm typecheck` |
+| Unit test | `go test ./...` | `pnpm test` |
+| Integration | `DATABASE_URL=... go test -tags=integration ./tests/integration/...` | — |
+| Coverage | `go test ./internal/... -coverpkg=./internal/... -coverprofile=coverage.out` | `pnpm test:coverage` |
+
+## Migration
+
+- ใช้ `goose` แบบไฟล์ SQL ใน `apps/api/migrations/` เท่านั้น **ห้ามใช้ GORM AutoMigrate**
+- สร้างไฟล์ใหม่: `NNNNN_description.sql` มีทั้ง `-- +goose Up` และ `-- +goose Down`
+- คำสั่ง: `go run ./cmd/migrate [up|down|status|redo|reset]`
+
+## API Contract
+
+`apps/api/openapi.yaml` คือ contract หลัก แก้ไฟล์นี้ใน PR เดียวกับที่แก้ endpoint แล้วรัน:
+
+```bash
+pnpm --filter web gen:api         # สร้าง src/lib/api/schema.d.ts
+```
+
+## Git workflow
+
+- Branch: `feat/...`, `fix/...`, `chore/...` → Pull Request เข้า `main`
+- Commit: [Conventional Commits](https://www.conventionalcommits.org/) เช่น `feat(api): add readiness endpoint`
+- Hooks: `pre-commit` (format + lint), `commit-msg` (ตรวจรูปแบบ), `pre-push` (test + typecheck)
+- `main` ตั้ง branch protection ให้ต้องผ่าน Jenkins ก่อน merge
+
+## CI: Jenkins + SonarQube
+
+```bash
+cd ci
+echo "SONAR_DB_PASSWORD=<ตั้งรหัสเอง>" > .env
+sudo sysctl -w vm.max_map_count=262144   # SonarQube ต้องใช้ (ทำทุกครั้งหลังบูต)
+docker compose --profile sonar up -d --build
+```
+
+**SonarQube** (`http://localhost:9000`)
+1. Login `admin/admin` แล้วเปลี่ยนรหัส
+2. สร้าง Quality Gate 2 ตัว (Quality Gates → Create):
+   - `api-phase0`: Coverage on New Code ≥ 60%, Reliability/Security Rating on New Code = A, Duplicated Lines on New Code ≤ 3%
+   - `web-phase0`: เหมือนกันแต่ **ไม่มีเงื่อนไข Coverage**
+3. สร้าง project `moo-kratha-pos-api` ผูกกับ `api-phase0` และ `moo-kratha-pos-web` ผูกกับ `web-phase0`
+4. My Account → Security → สร้าง Global Analysis Token
+
+**Jenkins** (`http://localhost:8080`, รหัสปลดล็อก: `docker logs jenkins`)
+1. Manage Jenkins → Credentials → เพิ่ม
+   - `sonar-token`: Secret text = token จาก SonarQube
+   - `github-token`: Username with password = GitHub username + fine-grained token
+     (สิทธิ์ของ repo นี้: Contents: Read, Commit statuses: Read and write, Pull requests: Read, Metadata: Read)
+2. New Item → **Multibranch Pipeline** → Branch Source: GitHub, credential `github-token`, URL ของ repo
+3. Scan Multibranch Pipeline Triggers → Periodically if not otherwise run: 2 minutes
+
+> Jenkins อยู่ในเครื่อง GitHub เรียก webhook เข้ามาไม่ได้ จึงใช้การสแกนทุก 2 นาที แต่สถานะ ✓/✗ ส่งกลับไป GitHub ได้ (ขาออก)
+
+> SonarQube Community ไม่รองรับการวิเคราะห์แยก branch/PR ทุก build จะอัปเดต project เดียวกัน Quality Gate ยังตรวจ "New Code" ได้ตามปกติ
+
+## License
+
+[MIT](LICENSE)
