@@ -66,6 +66,21 @@ docker compose run --rm --entrypoint /usr/local/bin/seed-admin api -username own
 - สิทธิ์: owner/admin/manager แก้ไขได้, cashier/staff/kitchen ดูได้
 - ลบเมนูเป็น hard delete (ลบรูปด้วย); ถ้าภายหลังมีออเดอร์อ้างอิงจะลบไม่ได้และต้องปิดขายแทน
 
+## แพ็กเกจ ประเภทลูกค้า และการคิดราคา
+
+- `/admin/packages`: แพ็กเกจบุฟเฟ่ต์หลายแบบ แต่ละแบบมีราคาต่อหัว (ผู้ใหญ่ รวม VAT) ระยะเวลา เวลาแจ้งเตือนก่อนหมดเวลา (เช่น `15, 5` นาที) และเมนูแบบ `included` ที่สั่งได้
+- ประเภทลูกค้า: จ่ายเป็น % ของราคาแพ็กเกจ (100 = เต็ม, 50 = ครึ่ง, 0 = ฟรี) กำหนดช่วงความสูงได้ (ต่ำสุดรวม สูงสุดไม่รวม) ช่วงที่เปิดใช้งานห้ามทับกัน
+- `/admin/pricing` และ `POST /admin/pricing/quote`: คำนวณบิลโดยไม่บันทึกอะไร กฎอยู่ใน `internal/pricing` (ไม่ผูกกับ DB/HTTP):
+  ราคารวม VAT แล้ว (รายงาน VAT ไม่บวกเพิ่ม) · ปัดแต่ละบรรทัดเป็น 2 ตำแหน่ง · ค่าบริการ % บวกบนยอดรวม (และมี VAT ด้วย) · ปัดเศษเป็นบาทเฉพาะยอดสุทธิสุดท้ายเมื่อเปิด `rounding_mode=baht`
+- ข้อมูล DEMO (เฉพาะ `APP_ENV=development` และต้องมีร้านแล้ว): Standard 299 / Premium 399, เด็ก 100–130 ซม. ครึ่งราคา, ต่ำกว่า 100 ซม. ฟรี
+
+```bash
+# บนเครื่อง (ต้องรัน seed-admin ก่อน)
+cd apps/api && APP_ENV=development go run ./cmd/seed-demo
+# ใน Docker (ต้องตั้ง APP_ENV=development ใน .env)
+docker compose run --rm --entrypoint /usr/local/bin/seed-demo api
+```
+
 ## พัฒนาบนเครื่อง (ประหยัด RAM: รันแค่ Postgres ใน Docker)
 
 ```bash

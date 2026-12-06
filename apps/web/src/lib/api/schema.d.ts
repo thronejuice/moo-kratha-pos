@@ -507,10 +507,283 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List buffet packages with their included item ids (permission packages.read) */
+        get: operations["listPackages"];
+        put?: never;
+        /**
+         * Create a package (permission packages.write)
+         * @description `price` is the adult price per head, VAT included. `warning_offsets_minutes` are minutes before the
+         *     session ends, listed earliest first without duplicates (e.g. [15, 5]), each less than the duration.
+         */
+        post: operations["createPackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/packages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Get one package (permission packages.read) */
+        get: operations["getPackage"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a package (permission packages.write)
+         * @description Hard delete. A package referenced by later phases (sessions) fails with PACKAGE_IN_USE; deactivate it instead.
+         */
+        delete: operations["deletePackage"];
+        options?: never;
+        head?: never;
+        /** Change a package (permission packages.write) */
+        patch: operations["updatePackage"];
+        trace?: never;
+    };
+    "/admin/packages/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the included menu items of a package (permission packages.write)
+         * @description Every id must be an existing menu item with pricing_type `included`; otherwise nothing changes (INVALID_ITEM).
+         */
+        put: operations["setPackageItems"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/guest-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List guest types (permission packages.read) */
+        get: operations["listGuestTypes"];
+        put?: never;
+        /**
+         * Create a guest type (permission packages.write)
+         * @description A guest pays `price_percent` of the package price (100 = full, 50 = half, 0 = free). Height bounds are
+         *     optional (min inclusive, max exclusive, cm). Active height-bounded types must not overlap
+         *     (HEIGHT_RANGE_OVERLAP); a type without bounds, such as adult, is exempt.
+         */
+        post: operations["createGuestType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/guest-types/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a guest type (permission packages.write) */
+        delete: operations["deleteGuestType"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a guest type (permission packages.write)
+         * @description Use `clear_min_height` / `clear_max_height` to remove a bound.
+         */
+        patch: operations["updateGuestType"];
+        trace?: never;
+    };
+    "/admin/pricing/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Price a group without saving anything (permission packages.read)
+         * @description Prices include VAT, so VAT is reported (`vat_included`), not added. Each line is rounded to 2 decimals;
+         *     the service charge is added on top of the subtotal; `rounding_mode: baht` rounds only the final total.
+         *     Extras must be active menu items priced as `extra`.
+         */
+        post: operations["quotePrice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Package: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            /** @description Adult price per head */
+            price: number;
+            duration_minutes: number;
+            /** @description Minutes before the session ends at which to warn, earliest first */
+            warning_offsets_minutes: number[];
+            sort_order: number;
+            is_active: boolean;
+            /** @description Included menu items this package allows */
+            item_ids: string[];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PackageResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["Package"];
+        };
+        PackageListResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["Package"][];
+        };
+        CreatePackageRequest: {
+            name: string;
+            description?: string;
+            price: number;
+            duration_minutes: number;
+            warning_offsets_minutes?: number[];
+            /** @default 0 */
+            sort_order: number;
+        };
+        UpdatePackageRequest: {
+            name?: string;
+            description?: string;
+            price?: number;
+            duration_minutes?: number;
+            warning_offsets_minutes?: number[];
+            sort_order?: number;
+            is_active?: boolean;
+        };
+        SetPackageItemsRequest: {
+            item_ids: string[];
+        };
+        GuestType: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Share of the package price; 100 = full */
+            price_percent: number;
+            /** @description Inclusive lower bound */
+            min_height_cm: number | null;
+            /** @description Exclusive upper bound */
+            max_height_cm: number | null;
+            sort_order: number;
+            is_active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        GuestTypeResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["GuestType"];
+        };
+        GuestTypeListResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["GuestType"][];
+        };
+        CreateGuestTypeRequest: {
+            name: string;
+            price_percent: number;
+            min_height_cm?: number;
+            max_height_cm?: number;
+            /** @default 0 */
+            sort_order: number;
+        };
+        UpdateGuestTypeRequest: {
+            name?: string;
+            price_percent?: number;
+            min_height_cm?: number;
+            max_height_cm?: number;
+            clear_min_height?: boolean;
+            clear_max_height?: boolean;
+            sort_order?: number;
+            is_active?: boolean;
+        };
+        QuoteRequest: {
+            /** Format: uuid */
+            package_id: string;
+            /** @description At least one guest in total; each guest type at most once */
+            guests: {
+                /** Format: uuid */
+                guest_type_id: string;
+                count: number;
+            }[];
+            extras?: {
+                /** Format: uuid */
+                menu_item_id: string;
+                quantity: number;
+            }[];
+        };
+        Quote: {
+            lines: {
+                /** @enum {string} */
+                kind: "package" | "extra";
+                description: string;
+                unit_price: number;
+                quantity: number;
+                amount: number;
+            }[];
+            /** @description Sum of the displayed lines */
+            subtotal: number;
+            service_charge_rate: number;
+            service_charge: number;
+            /** @enum {string} */
+            rounding_mode: "none" | "baht";
+            /** @description Total minus (subtotal + service charge) */
+            rounding_adjustment: number;
+            total: number;
+            vat_rate: number;
+            /** @description VAT contained in subtotal + service charge */
+            vat_included: number;
+        };
+        QuoteResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["Quote"];
+        };
         MenuCategory: {
             /** Format: uuid */
             id: string;
@@ -845,7 +1118,7 @@ export interface components {
         };
     };
     responses: {
-        /** @description Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT. */
+        /** @description Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT, PACKAGE_NOT_FOUND, PACKAGE_NAME_TAKEN, PACKAGE_IN_USE, GUEST_TYPE_NOT_FOUND, GUEST_TYPE_NAME_TAKEN, GUEST_TYPE_IN_USE, HEIGHT_RANGE_OVERLAP. */
         Error: {
             headers: {
                 [name: string]: unknown;
@@ -854,7 +1127,7 @@ export interface components {
                 "application/json": components["schemas"]["ErrorResponse"];
             };
         };
-        /** @description Invalid request (INVALID_JSON, VALIDATION_ERROR, WEAK_PASSWORD, INVALID_ROLE, INVALID_ZONE, INVALID_CATEGORY) */
+        /** @description Invalid request (INVALID_JSON, VALIDATION_ERROR, WEAK_PASSWORD, INVALID_ROLE, INVALID_ZONE, INVALID_CATEGORY, INVALID_ITEM, INVALID_GUEST_TYPE, PACKAGE_INACTIVE) */
         ValidationError: {
             headers: {
                 [name: string]: unknown;
@@ -1895,6 +2168,302 @@ export interface operations {
                     "image/jpeg": string;
                 };
             };
+            404: components["responses"]["Error"];
+        };
+    };
+    listPackages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Packages in display order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageListResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createPackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePackageRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getPackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The package */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deletePackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    updatePackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePackageRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    setPackageItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPackageItemsRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated package */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listGuestTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Guest types in display order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestTypeListResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createGuestType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateGuestTypeRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestTypeResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deleteGuestType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    updateGuestType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGuestTypeRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestTypeResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    quotePrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteRequest"];
+            };
+        };
+        responses: {
+            /** @description The priced bill */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
         };
     };

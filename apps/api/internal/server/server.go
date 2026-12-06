@@ -18,6 +18,7 @@ import (
 	"moo-kratha-pos/api/internal/httpx"
 	"moo-kratha-pos/api/internal/imaging"
 	"moo-kratha-pos/api/internal/menu"
+	"moo-kratha-pos/api/internal/packages"
 	"moo-kratha-pos/api/internal/settings"
 	"moo-kratha-pos/api/internal/users"
 )
@@ -69,6 +70,7 @@ func New(d Deps) (*fiber.App, error) {
 	menuH := menu.NewHandler(d.Gorm, images)
 	menuH.RegisterAdmin(admin)
 	menuH.RegisterPublic(v1)
+	packages.NewHandler(d.Gorm).Register(admin)
 
 	return app, nil
 }
