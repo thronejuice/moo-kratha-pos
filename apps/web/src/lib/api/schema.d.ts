@@ -229,10 +229,269 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Restaurant and branch settings (permission settings.read) */
+        get: operations["getSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/settings/restaurant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change restaurant-wide settings (permission settings.write)
+         * @description Rates are percentages (7 = 7%). Prices include VAT. `rounding_mode` rounds the final total only.
+         *     Omitted fields are left unchanged.
+         */
+        patch: operations["updateRestaurantSettings"];
+        trace?: never;
+    };
+    "/admin/settings/branch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change the current branch's details (permission settings.write) */
+        patch: operations["updateBranchSettings"];
+        trace?: never;
+    };
+    "/admin/zones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List zones of the current branch (permission tables.read) */
+        get: operations["listZones"];
+        put?: never;
+        /** Create a zone (permission tables.write) */
+        post: operations["createZone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/zones/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an empty zone (permission tables.write)
+         * @description Fails with ZONE_NOT_EMPTY while the zone still has tables.
+         */
+        delete: operations["deleteZone"];
+        options?: never;
+        head?: never;
+        /** Rename, reorder, activate or deactivate a zone (permission tables.write) */
+        patch: operations["updateZone"];
+        trace?: never;
+    };
+    "/admin/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List tables of the current branch (permission tables.read) */
+        get: operations["listTables"];
+        put?: never;
+        /**
+         * Create a table (permission tables.write)
+         * @description The code must be unique within the branch, ignoring case (TABLE_CODE_TAKEN).
+         */
+        post: operations["createTable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/tables/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Get one table (permission tables.read) */
+        get: operations["getTable"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a table (permission tables.write)
+         * @description Hard delete. A table that later phases have referenced fails with TABLE_IN_USE; deactivate it instead.
+         */
+        delete: operations["deleteTable"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a table (permission tables.write)
+         * @description Set `clear_zone` to true to remove the zone assignment (cannot be combined with `zone_id`).
+         */
+        patch: operations["updateTable"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Restaurant: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Percent; prices already include VAT */
+            vat_rate: number;
+            /** @description Percent */
+            service_charge_rate: number;
+            /** @enum {string} */
+            rounding_mode: "none" | "baht";
+            /** Format: date-time */
+            updated_at: string;
+        };
+        Branch: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            address: string;
+            phone: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        Settings: {
+            restaurant: components["schemas"]["Restaurant"];
+            branch: components["schemas"]["Branch"];
+        };
+        SettingsResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["Settings"];
+        };
+        UpdateRestaurantRequest: {
+            name?: string;
+            vat_rate?: number;
+            service_charge_rate?: number;
+            /** @enum {string} */
+            rounding_mode?: "none" | "baht";
+        };
+        UpdateBranchRequest: {
+            name?: string;
+            address?: string;
+            phone?: string;
+        };
+        Zone: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            sort_order: number;
+            is_active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ZoneResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["Zone"];
+        };
+        ZoneListResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["Zone"][];
+        };
+        CreateZoneRequest: {
+            name: string;
+            /** @default 0 */
+            sort_order: number;
+        };
+        UpdateZoneRequest: {
+            name?: string;
+            sort_order?: number;
+            is_active?: boolean;
+        };
+        Table: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            zone_id: string | null;
+            code: string;
+            seats: number;
+            sort_order: number;
+            is_active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        TableResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["Table"];
+        };
+        TableListResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["Table"][];
+        };
+        CreateTableRequest: {
+            code: string;
+            seats: number;
+            /** Format: uuid */
+            zone_id?: string | null;
+            /** @default 0 */
+            sort_order: number;
+        };
+        UpdateTableRequest: {
+            code?: string;
+            seats?: number;
+            /** Format: uuid */
+            zone_id?: string;
+            clear_zone?: boolean;
+            sort_order?: number;
+            is_active?: boolean;
+        };
         Status: {
             /** @enum {string} */
             status: "ok" | "ready";
@@ -365,7 +624,7 @@ export interface components {
         };
     };
     responses: {
-        /** @description Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER. */
+        /** @description Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE. */
         Error: {
             headers: {
                 [name: string]: unknown;
@@ -374,7 +633,7 @@ export interface components {
                 "application/json": components["schemas"]["ErrorResponse"];
             };
         };
-        /** @description Invalid request (INVALID_JSON, VALIDATION_ERROR, WEAK_PASSWORD, INVALID_ROLE) */
+        /** @description Invalid request (INVALID_JSON, VALIDATION_ERROR, WEAK_PASSWORD, INVALID_ROLE, INVALID_ZONE) */
         ValidationError: {
             headers: {
                 [name: string]: unknown;
@@ -768,6 +1027,325 @@ export interface operations {
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    updateRestaurantSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRestaurantRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    updateBranchSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBranchRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listZones: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Zones in display order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZoneListResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createZone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateZoneRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZoneResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deleteZone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    updateZone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateZoneRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZoneResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listTables: {
+        parameters: {
+            query?: {
+                zone_id?: string;
+                active?: boolean;
+                /** @description Case-insensitive match on the table code */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tables in display order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableListResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createTable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTableRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getTable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The table */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteTable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    updateTable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTableRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
 }

@@ -92,6 +92,8 @@ func newFixture(t *testing.T) *fixture {
 	t.Cleanup(func() {
 		for _, q := range []string{
 			`DELETE FROM audit_logs WHERE restaurant_id = ?`,
+			`DELETE FROM tables WHERE restaurant_id = ?`,
+			`DELETE FROM zones WHERE restaurant_id = ?`,
 			`DELETE FROM refresh_tokens WHERE user_id IN (SELECT id FROM users WHERE restaurant_id = ?)`,
 			`DELETE FROM user_roles WHERE user_id IN (SELECT id FROM users WHERE restaurant_id = ?)`,
 			`DELETE FROM users WHERE restaurant_id = ?`,

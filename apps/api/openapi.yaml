@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
@@ -15,6 +15,8 @@ tags:
   - name: auth
   - name: users
   - name: audit
+  - name: settings
+  - name: floor
 security:
   - bearerAuth: []
 paths:
@@ -303,6 +305,214 @@ paths:
         "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
+  /admin/settings:
+    get:
+      operationId: getSettings
+      summary: Restaurant and branch settings (permission settings.read)
+      tags: [settings]
+      responses:
+        "200":
+          description: Settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SettingsResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /admin/settings/restaurant:
+    patch:
+      operationId: updateRestaurantSettings
+      summary: Change restaurant-wide settings (permission settings.write)
+      description: |
+        Rates are percentages (7 = 7%). Prices include VAT. `rounding_mode` rounds the final total only.
+        Omitted fields are left unchanged.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateRestaurantRequest" }
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SettingsResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /admin/settings/branch:
+    patch:
+      operationId: updateBranchSettings
+      summary: Change the current branch's details (permission settings.write)
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateBranchRequest" }
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SettingsResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /admin/zones:
+    get:
+      operationId: listZones
+      summary: List zones of the current branch (permission tables.read)
+      tags: [floor]
+      responses:
+        "200":
+          description: Zones in display order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ZoneListResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createZone
+      summary: Create a zone (permission tables.write)
+      tags: [floor]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateZoneRequest" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ZoneResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /admin/zones/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+    patch:
+      operationId: updateZone
+      summary: Rename, reorder, activate or deactivate a zone (permission tables.write)
+      tags: [floor]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateZoneRequest" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ZoneResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteZone
+      summary: Delete an empty zone (permission tables.write)
+      description: Fails with ZONE_NOT_EMPTY while the zone still has tables.
+      tags: [floor]
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /admin/tables:
+    get:
+      operationId: listTables
+      summary: List tables of the current branch (permission tables.read)
+      tags: [floor]
+      parameters:
+        - { name: zone_id, in: query, schema: { type: string, format: uuid } }
+        - { name: active, in: query, schema: { type: boolean } }
+        - { name: q, in: query, description: Case-insensitive match on the table code, schema: { type: string } }
+      responses:
+        "200":
+          description: Tables in display order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TableListResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createTable
+      summary: Create a table (permission tables.write)
+      description: The code must be unique within the branch, ignoring case (TABLE_CODE_TAKEN).
+      tags: [floor]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateTableRequest" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TableResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /admin/tables/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+    get:
+      operationId: getTable
+      summary: Get one table (permission tables.read)
+      tags: [floor]
+      responses:
+        "200":
+          description: The table
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TableResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updateTable
+      summary: Change a table (permission tables.write)
+      description: Set `clear_zone` to true to remove the zone assignment (cannot be combined with `zone_id`).
+      tags: [floor]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateTableRequest" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TableResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteTable
+      summary: Delete a table (permission tables.write)
+      description: Hard delete. A table that later phases have referenced fails with TABLE_IN_USE; deactivate it instead.
+      tags: [floor]
+      responses:
+        "204": { description: Deleted }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
 
 components:
   securitySchemes:
@@ -326,16 +536,141 @@ components:
       schema: { type: integer, minimum: 0, default: 0 }
   responses:
     Error:
-      description: Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER.
+      description: Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
     ValidationError:
-      description: Invalid request (INVALID_JSON, VALIDATION_ERROR, WEAK_PASSWORD, INVALID_ROLE)
+      description: Invalid request (INVALID_JSON, VALIDATION_ERROR, WEAK_PASSWORD, INVALID_ROLE, INVALID_ZONE)
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
   schemas:
+    Restaurant:
+      type: object
+      required: [id, name, vat_rate, service_charge_rate, rounding_mode, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        vat_rate: { type: number, minimum: 0, maximum: 100, description: Percent; prices already include VAT }
+        service_charge_rate: { type: number, minimum: 0, maximum: 100, description: Percent }
+        rounding_mode: { type: string, enum: [none, baht] }
+        updated_at: { type: string, format: date-time }
+    Branch:
+      type: object
+      required: [id, name, address, phone, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string }
+        phone: { type: string }
+        updated_at: { type: string, format: date-time }
+    Settings:
+      type: object
+      required: [restaurant, branch]
+      properties:
+        restaurant: { $ref: "#/components/schemas/Restaurant" }
+        branch: { $ref: "#/components/schemas/Branch" }
+    SettingsResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/Settings" }
+    UpdateRestaurantRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255 }
+        vat_rate: { type: number, minimum: 0, maximum: 100 }
+        service_charge_rate: { type: number, minimum: 0, maximum: 100 }
+        rounding_mode: { type: string, enum: [none, baht] }
+    UpdateBranchRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255 }
+        address: { type: string, maxLength: 500 }
+        phone: { type: string, maxLength: 30 }
+    Zone:
+      type: object
+      required: [id, name, sort_order, is_active, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        sort_order: { type: integer }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ZoneResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/Zone" }
+    ZoneListResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { type: array, items: { $ref: "#/components/schemas/Zone" } }
+    CreateZoneRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        sort_order: { type: integer, minimum: 0, maximum: 100000, default: 0 }
+    UpdateZoneRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        sort_order: { type: integer, minimum: 0, maximum: 100000 }
+        is_active: { type: boolean }
+    Table:
+      type: object
+      required: [id, zone_id, code, seats, sort_order, is_active, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        zone_id: { type: [string, "null"], format: uuid }
+        code: { type: string, maxLength: 20 }
+        seats: { type: integer, minimum: 1, maximum: 100 }
+        sort_order: { type: integer }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    TableResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/Table" }
+    TableListResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { type: array, items: { $ref: "#/components/schemas/Table" } }
+    CreateTableRequest:
+      type: object
+      additionalProperties: false
+      required: [code, seats]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 20 }
+        seats: { type: integer, minimum: 1, maximum: 100 }
+        zone_id: { type: [string, "null"], format: uuid }
+        sort_order: { type: integer, minimum: 0, maximum: 100000, default: 0 }
+    UpdateTableRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        code: { type: string, minLength: 1, maxLength: 20 }
+        seats: { type: integer, minimum: 1, maximum: 100 }
+        zone_id: { type: string, format: uuid }
+        clear_zone: { type: boolean }
+        sort_order: { type: integer, minimum: 0, maximum: 100000 }
+        is_active: { type: boolean }
     Status:
       type: object
       required: [status, server_time]
