@@ -2079,6 +2079,10 @@ export interface components {
             package_name: string;
             guest_total: number;
             timer: components["schemas"]["Timer"];
+            /** @description Most of one item per order */
+            max_item_quantity: number;
+            /** @description How long after ordering a guest may cancel a pending item */
+            cancel_window_seconds: number;
         };
         CustomerSessionResponse: {
             /** @constant */

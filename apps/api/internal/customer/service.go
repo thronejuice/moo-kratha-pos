@@ -63,10 +63,12 @@ type tableRow struct {
 
 // SessionView is what a guest may know about the session.
 type SessionView struct {
-	TableCode   string         `json:"table_code"`
-	PackageName string         `json:"package_name"`
-	GuestTotal  int            `json:"guest_total"`
-	Timer       sessions.Timer `json:"timer"`
+	TableCode           string         `json:"table_code"`
+	PackageName         string         `json:"package_name"`
+	GuestTotal          int            `json:"guest_total"`
+	Timer               sessions.Timer `json:"timer"`
+	MaxItemQuantity     int            `json:"max_item_quantity"`
+	CancelWindowSeconds int            `json:"cancel_window_seconds"`
 }
 
 // ResolveResult is returned when a QR code is scanned.
@@ -118,7 +120,12 @@ func (s *Service) view(ctx context.Context, ss *sessions.Session, code string) (
 		Where("session_id = ?", ss.ID).Scan(&total).Error; err != nil {
 		return nil, fmt.Errorf("count guests: %w", err)
 	}
-	return &SessionView{TableCode: code, PackageName: ss.PackageName, GuestTotal: int(total), Timer: sessions.NewTimer(ss, s.now())}, nil
+	lim, err := s.limits(ctx, ss)
+	if err != nil {
+		return nil, err
+	}
+	return &SessionView{TableCode: code, PackageName: ss.PackageName, GuestTotal: int(total), Timer: sessions.NewTimer(ss, s.now()),
+		MaxItemQuantity: lim.MaxItemQuantity, CancelWindowSeconds: int(lim.CancelWindow / time.Second)}, nil
 }
 
 // Authenticate verifies a customer token and returns its session if it is still open.

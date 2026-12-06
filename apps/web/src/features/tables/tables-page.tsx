@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -49,6 +50,15 @@ function TableCard({
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={onEdit}>
             แก้ไข
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            render={
+              <Link href={`/admin/tables/${table.id}/qr`} aria-label={`QR โต๊ะ ${table.code}`} />
+            }
+          >
+            QR
           </Button>
           <Button variant="outline" size="sm" onClick={onDelete}>
             ลบ

@@ -48,6 +48,9 @@ function RestaurantForm({
   const [service, setService] = useState(String(value.service_charge_rate));
   const [rounding, setRounding] = useState<string>(value.rounding_mode);
   const [cleaning, setCleaning] = useState(value.require_cleaning);
+  const [qrQty, setQrQty] = useState(String(value.qr_max_item_quantity));
+  const [qrPending, setQrPending] = useState(String(value.qr_max_pending_items));
+  const [qrCancel, setQrCancel] = useState(String(value.qr_cancel_window_seconds));
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -66,6 +69,15 @@ function RestaurantForm({
     ) {
       return setError("กรุณากรอกอัตราเป็นตัวเลข");
     }
+    const limits = [
+      { v: qrQty, min: 1, max: 99, label: "จำนวนสูงสุดต่อรายการ" },
+      { v: qrPending, min: 1, max: 500, label: "รายการรอทำสูงสุดต่อโต๊ะ" },
+      { v: qrCancel, min: 0, max: 3600, label: "เวลาที่ลูกค้ายกเลิกเองได้" },
+    ].map((l) => ({ ...l, n: Number(l.v) }));
+    const bad = limits.find(
+      (l) => l.v.trim() === "" || !Number.isInteger(l.n) || l.n < l.min || l.n > l.max,
+    );
+    if (bad) return setError(`${bad.label} ต้องเป็นจำนวนเต็มระหว่าง ${bad.min} ถึง ${bad.max}`);
     setBusy(true);
     const { data, error: err } = await api.PATCH("/admin/settings/restaurant", {
       body: {
@@ -74,6 +86,9 @@ function RestaurantForm({
         service_charge_rate: serviceRate,
         rounding_mode: rounding as "none" | "baht",
         require_cleaning: cleaning,
+        qr_max_item_quantity: limits[0].n,
+        qr_max_pending_items: limits[1].n,
+        qr_cancel_window_seconds: limits[2].n,
       },
     });
     setBusy(false);
@@ -132,6 +147,34 @@ function RestaurantForm({
         />
         หลังปิดโต๊ะให้รอทำความสะอาดก่อนเปิดโต๊ะใหม่
       </label>
+      <h3 className="pt-2 font-medium">สั่งอาหารผ่าน QR</h3>
+      <Field id="r-qr-qty" label="จำนวนสูงสุดต่อรายการ (ต่อครั้ง)">
+        <Input
+          id="r-qr-qty"
+          inputMode="numeric"
+          value={qrQty}
+          onChange={(e) => setQrQty(e.target.value)}
+          disabled={!canWrite}
+        />
+      </Field>
+      <Field id="r-qr-pending" label="รายการรอทำสูงสุดต่อโต๊ะ">
+        <Input
+          id="r-qr-pending"
+          inputMode="numeric"
+          value={qrPending}
+          onChange={(e) => setQrPending(e.target.value)}
+          disabled={!canWrite}
+        />
+      </Field>
+      <Field id="r-qr-cancel" label="เวลาที่ลูกค้ายกเลิกเองได้ (วินาที)">
+        <Input
+          id="r-qr-cancel"
+          inputMode="numeric"
+          value={qrCancel}
+          onChange={(e) => setQrCancel(e.target.value)}
+          disabled={!canWrite}
+        />
+      </Field>
       {canWrite && (
         <Button type="submit" disabled={busy} className="self-start">
           {busy ? "กำลังบันทึก…" : "บันทึก"}

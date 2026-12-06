@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.10.0
+  version: 0.10.1
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
@@ -2484,12 +2484,14 @@ components:
         token: { type: string, maxLength: 64 }
     CustomerSession:
       type: object
-      required: [table_code, package_name, guest_total, timer]
+      required: [table_code, package_name, guest_total, timer, max_item_quantity, cancel_window_seconds]
       properties:
         table_code: { type: string }
         package_name: { type: string }
         guest_total: { type: integer }
         timer: { $ref: "#/components/schemas/Timer" }
+        max_item_quantity: { type: integer, description: Most of one item per order }
+        cancel_window_seconds: { type: integer, description: How long after ordering a guest may cancel a pending item }
     CustomerSessionResponse:
       type: object
       required: [success, data]

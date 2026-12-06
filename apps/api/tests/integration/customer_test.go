@@ -25,6 +25,8 @@ type customerSessionBody struct {
 		Status           string `json:"status"`
 		RemainingSeconds int64  `json:"remaining_seconds"`
 	} `json:"timer"`
+	MaxItemQuantity     int `json:"max_item_quantity"`
+	CancelWindowSeconds int `json:"cancel_window_seconds"`
 }
 
 type resolveBody struct {
@@ -110,6 +112,9 @@ func TestResolveGivesASessionView(t *testing.T) {
 	res := c.mustResolve(t)
 	if res.Token == "" || res.Session.TableCode != "T1" || res.Session.GuestTotal != 3 || res.Session.Timer.Status != "occupied" {
 		t.Fatalf("unexpected resolve: %+v", res)
+	}
+	if res.Session.MaxItemQuantity != 10 || res.Session.CancelWindowSeconds != 60 {
+		t.Errorf("want the default order limits in the view, got %d / %d", res.Session.MaxItemQuantity, res.Session.CancelWindowSeconds)
 	}
 	if res.Session.Timer.RemainingSeconds <= 0 {
 		t.Errorf("want time left, got %d", res.Session.Timer.RemainingSeconds)
