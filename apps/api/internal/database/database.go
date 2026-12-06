@@ -6,6 +6,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
+	"os"
 	"time"
 
 	"gorm.io/driver/postgres"
@@ -19,10 +21,16 @@ type DB struct {
 	SQL  *sql.DB
 }
 
-// Open connects to PostgreSQL, forces UTC for the session, and verifies connectivity.
+// Open connects to PostgreSQL and verifies connectivity. Timestamps are written in UTC.
 func Open(ctx context.Context, url string) (*DB, error) {
 	g, err := gorm.Open(postgres.Open(url), &gorm.Config{
-		Logger:  logger.Default.LogMode(logger.Warn),
+		// ParameterizedQueries keeps bound values (password hashes, tokens) out of SQL logs.
+		Logger: logger.New(log.New(os.Stderr, "", log.LstdFlags), logger.Config{
+			SlowThreshold:             500 * time.Millisecond,
+			LogLevel:                  logger.Warn,
+			IgnoreRecordNotFoundError: true,
+			ParameterizedQueries:      true,
+		}),
 		NowFunc: func() time.Time { return time.Now().UTC() },
 	})
 	if err != nil {

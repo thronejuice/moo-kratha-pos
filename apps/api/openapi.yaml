@@ -1,18 +1,29 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
+
+    Authentication: `POST /auth/login` returns a short-lived access token (send as `Authorization: Bearer`)
+    and sets an HttpOnly `refresh_token` cookie scoped to `/api/v1/auth`.
 servers:
   - url: /api/v1
+tags:
+  - name: system
+  - name: auth
+  - name: users
+  - name: audit
+security:
+  - bearerAuth: []
 paths:
   /health:
     get:
       operationId: getHealth
       summary: Liveness probe. Does not check dependencies.
       tags: [system]
+      security: []
       responses:
         "200":
           description: Process is running
@@ -25,6 +36,7 @@ paths:
       operationId: getReady
       summary: Readiness probe. Checks the database.
       tags: [system]
+      security: []
       responses:
         "200":
           description: Ready to serve traffic
@@ -38,47 +50,425 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/login:
+    post:
+      operationId: login
+      summary: Sign in with username and password
+      description: Rate limited to 10 requests per minute per IP. Five wrong passwords lock the account for 5 minutes.
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Signed in. Sets the `refresh_token` cookie.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Error"
+        "423":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /auth/refresh:
+    post:
+      operationId: refreshSession
+      summary: Rotate the refresh cookie and get a new access token
+      description: |
+        Reusing an already-rotated refresh token revokes the whole session family,
+        so clients must send one refresh request at a time.
+      tags: [auth]
+      security: []
+      responses:
+        "200":
+          description: New access token. Sets a new `refresh_token` cookie.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+        "401":
+          $ref: "#/components/responses/Error"
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: Revoke the current session. Idempotent.
+      tags: [auth]
+      security: []
+      responses:
+        "204":
+          description: Signed out and cookie cleared
+  /auth/me:
+    get:
+      operationId: getMe
+      summary: The signed-in user with role and permissions
+      tags: [auth]
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: "#/components/schemas/Me" }
+        "401":
+          $ref: "#/components/responses/Error"
+  /auth/change-password:
+    post:
+      operationId: changePassword
+      summary: Change your own password. Signs out all sessions.
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "204":
+          description: Password changed
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Error"
+
+  /admin/users:
+    get:
+      operationId: listUsers
+      summary: List staff users (permission users.read)
+      tags: [users]
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: Search username or display name }
+        - { name: role, in: query, schema: { type: string }, description: Role code }
+        - { name: active, in: query, schema: { type: boolean } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Offset" }
+      responses:
+        "200":
+          description: Users, most privileged role first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/User" }
+                  meta: { $ref: "#/components/schemas/Page" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createUser
+      summary: Create a staff user (permission users.write)
+      tags: [users]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /admin/users/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+    get:
+      operationId: getUser
+      summary: Get one user (permission users.read)
+      tags: [users]
+      responses:
+        "200":
+          description: The user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updateUser
+      summary: Change display name, role or active status (permission users.write)
+      description: |
+        You cannot change your own role or deactivate yourself, cannot manage users above your own role
+        (an Admin cannot touch an Owner), and the last active Owner cannot be removed.
+        Deactivating a user revokes all their sessions.
+      tags: [users]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateUserRequest" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /admin/users/{id}/reset-password:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+    post:
+      operationId: resetUserPassword
+      summary: Set a new password for another user (permission users.write)
+      description: Unlocks the account and signs the user out everywhere. You cannot reset your own password here.
+      tags: [users]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, minLength: 10, maxLength: 128 }
+      responses:
+        "204":
+          description: Password reset
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /admin/roles:
+    get:
+      operationId: listRoles
+      summary: Roles with their permissions (permission roles.read)
+      tags: [users]
+      responses:
+        "200":
+          description: Roles, most privileged first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/RoleWithPermissions" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /admin/audit-logs:
+    get:
+      operationId: listAuditLogs
+      summary: Audit log, newest first (permission audit.read)
+      tags: [audit]
+      parameters:
+        - { name: entity_type, in: query, schema: { type: string } }
+        - { name: action, in: query, schema: { type: string } }
+        - { name: actor_user_id, in: query, schema: { type: string, format: uuid } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Offset" }
+      responses:
+        "200":
+          description: Audit records
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AuditLog" }
+                  meta: { $ref: "#/components/schemas/Page" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+  responses:
+    Error:
+      description: Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    ValidationError:
+      description: Invalid request (INVALID_JSON, VALIDATION_ERROR, WEAK_PASSWORD, INVALID_ROLE)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
   schemas:
     Status:
       type: object
       required: [status, server_time]
       properties:
-        status:
-          type: string
-          enum: [ok, ready]
-        server_time:
-          type: string
-          format: date-time
-          description: Server time in UTC
+        status: { type: string, enum: [ok, ready] }
+        server_time: { type: string, format: date-time, description: Server time in UTC }
         checks:
           type: object
-          additionalProperties:
-            type: string
+          additionalProperties: { type: string }
     StatusResponse:
       type: object
       required: [success, data]
       properties:
-        success:
-          type: boolean
-          const: true
-        data:
-          $ref: "#/components/schemas/Status"
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/Status" }
     ApiError:
       type: object
       required: [code, message]
       properties:
-        code:
-          type: string
-          examples: [DATABASE_UNAVAILABLE, NOT_FOUND, INTERNAL_ERROR]
-        message:
-          type: string
+        code: { type: string }
+        message: { type: string }
+        details:
+          type: object
+          description: Field name to failed validation rule
+          additionalProperties: { type: string }
     ErrorResponse:
       type: object
       required: [success, error]
       properties:
-        success:
-          type: boolean
-          const: false
-        error:
-          $ref: "#/components/schemas/ApiError"
+        success: { type: boolean, const: false }
+        error: { $ref: "#/components/schemas/ApiError" }
+    Page:
+      type: object
+      required: [total, limit, offset]
+      properties:
+        total: { type: integer, format: int64 }
+        limit: { type: integer }
+        offset: { type: integer }
+    Role:
+      type: object
+      required: [id, code, name]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, enum: [owner, admin, manager, cashier, staff, kitchen] }
+        name: { type: string }
+    RoleWithPermissions:
+      allOf:
+        - $ref: "#/components/schemas/Role"
+        - type: object
+          required: [permissions]
+          properties:
+            permissions:
+              type: array
+              items: { type: string }
+    Me:
+      type: object
+      required: [id, username, display_name, role, permissions]
+      properties:
+        id: { type: string, format: uuid }
+        username: { type: string }
+        display_name: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        permissions:
+          type: array
+          items: { type: string }
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, maxLength: 50 }
+        password: { type: string, maxLength: 128 }
+    SessionResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data:
+          type: object
+          required: [access_token, token_type, expires_in, user]
+          properties:
+            access_token: { type: string }
+            token_type: { type: string, const: Bearer }
+            expires_in: { type: integer, description: Seconds until the access token expires }
+            user: { $ref: "#/components/schemas/Me" }
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password: { type: string, maxLength: 128 }
+        new_password: { type: string, minLength: 10, maxLength: 128 }
+    User:
+      type: object
+      required: [id, username, display_name, role, is_active, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        username: { type: string }
+        display_name: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        is_active: { type: boolean }
+        locked_until: { type: string, format: date-time }
+        last_login_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+    UserResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/User" }
+    CreateUserRequest:
+      type: object
+      required: [username, display_name, password, role_id]
+      properties:
+        username: { type: string, pattern: "^[A-Za-z0-9._-]{3,50}$", description: Stored lowercase }
+        display_name: { type: string, minLength: 1, maxLength: 100 }
+        password: { type: string, minLength: 10, maxLength: 128 }
+        role_id: { type: string, format: uuid }
+    UpdateUserRequest:
+      type: object
+      properties:
+        display_name: { type: string, minLength: 1, maxLength: 100 }
+        role_id: { type: string, format: uuid }
+        is_active: { type: boolean }
+    AuditLog:
+      type: object
+      required: [id, action, entity_type, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        actor_user_id: { type: string, format: uuid }
+        action: { type: string, examples: [user.create, auth.login.failed] }
+        entity_type: { type: string }
+        entity_id: { type: string }
+        before: { type: object, additionalProperties: true }
+        after: { type: object, additionalProperties: true }
+        ip: { type: string }
+        user_agent: { type: string }
+        created_at: { type: string, format: date-time }

@@ -1,0 +1,63 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect } from "react";
+
+import { Button } from "@/components/ui/button";
+import { ROLE_LABELS } from "@/lib/api-errors";
+
+import { useAuth } from "./auth-provider";
+
+const NAV = [
+  { href: "/admin/users", label: "ผู้ใช้งาน", permission: "users.read" },
+  { href: "/admin/audit", label: "บันทึกการใช้งาน", permission: "audit.read" },
+];
+
+/** Client-side guard and chrome for /admin/*. The API enforces permissions; this only shapes the UI. */
+export function AdminShell({ children }: { children: React.ReactNode }) {
+  const { status, user, can, logout } = useAuth();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  useEffect(() => {
+    if (status === "anonymous") router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+  }, [status, pathname, router]);
+
+  if (status !== "authenticated" || !user) {
+    return (
+      <p role="status" className="text-muted-foreground p-8">
+        กำลังตรวจสอบสิทธิ์…
+      </p>
+    );
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <header className="flex flex-wrap items-center gap-4 border-b px-6 py-3">
+        <Link href="/admin/users" className="font-semibold">
+          Moo Kratha POS
+        </Link>
+        <nav aria-label="เมนูหลัก" className="flex flex-1 gap-4 text-sm">
+          {NAV.filter((n) => can(n.permission)).map((n) => (
+            <Link
+              key={n.href}
+              href={n.href}
+              aria-current={pathname.startsWith(n.href) ? "page" : undefined}
+              className={pathname.startsWith(n.href) ? "font-medium" : "text-muted-foreground"}
+            >
+              {n.label}
+            </Link>
+          ))}
+        </nav>
+        <span className="text-muted-foreground text-sm">
+          {user.display_name} · {ROLE_LABELS[user.role.code] ?? user.role.name}
+        </span>
+        <Button variant="outline" size="sm" onClick={() => void logout()}>
+          ออกจากระบบ
+        </Button>
+      </header>
+      <main className="flex-1 p-6">{children}</main>
+    </div>
+  );
+}
