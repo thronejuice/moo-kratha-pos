@@ -87,7 +87,7 @@ docker compose run --rm --entrypoint /usr/local/bin/seed-demo api
 
 **Phase 3 (กำลังทำ):** QR สั่งอาหารเอง แต่ละโต๊ะมี QR ถาวร (`GET /admin/tables/{id}/qr`, หมุนใหม่ได้) ลูกค้าสแกนแล้วได้ token ผูกกับ session ของโต๊ะนั้น ใช้ดูเมนู เวลาที่เหลือ และออเดอร์ของโต๊ะผ่าน `/customer/*` โดยไม่ต้องล็อกอิน สั่งอาหารได้ที่ `POST /customer/orders` (ต้องมี `Idempotency-Key` กันส่งซ้ำ จำกัดจำนวนตามตั้งค่าร้าน) และยกเลิกรายการที่ยังรอทำได้ภายใน 60 วินาที ฝั่งเว็บ: ลูกค้าเปิด `/t/<token>` (มือถือ มี เมนู / ตะกร้า / ออเดอร์ / เวลาถอยหลัง) ส่วน manager กด "QR" ที่โต๊ะในหน้าโต๊ะและโซนเพื่อพิมพ์ป้าย QR (`/admin/tables/<id>/qr`) หรือสร้าง QR ใหม่ และตั้งขีดจำกัดการสั่งได้ในหน้าตั้งค่าร้าน การตัดสินใจอยู่ใน [docs/phase3.md](docs/phase3.md)
 
-**Phase 4 (กำลังทำ):** เตือนเวลาแบบ real-time ตารางงานแจ้งเตือนอยู่ใน PostgreSQL (`session_timer_jobs`) worker เดียวในโปรเซส API ดึงงานที่ถึงเวลาด้วย `SKIP LOCKED` (รันหลาย instance ได้ ไม่ส่งซ้ำ) แล้วเก็บเป็น `notification_events` (เตือน 30/10/5 นาที, หมดเวลา, ออเดอร์จาก QR) ตั้งค่าได้ด้วย `TIMER_WORKER_ENABLED` และ `TIMER_WORKER_INTERVAL` การตัดสินใจอยู่ใน [docs/phase4.md](docs/phase4.md)
+**Phase 4 (กำลังทำ):** เตือนเวลาแบบ real-time ตารางงานแจ้งเตือนอยู่ใน PostgreSQL (`session_timer_jobs`) worker เดียวในโปรเซส API ดึงงานที่ถึงเวลาด้วย `SKIP LOCKED` (รันหลาย instance ได้ ไม่ส่งซ้ำ) แล้วเก็บเป็น `notification_events` (เตือน 30/10/5 นาที, หมดเวลา, ออเดอร์จาก QR) ตั้งค่าได้ด้วย `TIMER_WORKER_ENABLED` และ `TIMER_WORKER_INTERVAL` ส่งต่อแบบ real-time ผ่าน WebSocket (`/api/v1/ws`) ด้วย ticket ใช้ครั้งเดียวอายุ 30 วินาที แยกห้องตามสาขา/โต๊ะของลูกค้า กรองตามสิทธิ์ และส่งข้อความที่พลาดย้อนหลัง 10 นาทีเมื่อเชื่อมต่อใหม่ การตัดสินใจอยู่ใน [docs/phase4.md](docs/phase4.md)
 
 ## พัฒนาบนเครื่อง (ประหยัด RAM: รันแค่ Postgres ใน Docker)
 

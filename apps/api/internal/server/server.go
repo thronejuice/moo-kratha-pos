@@ -2,6 +2,7 @@
 package server
 
 import (
+	"context"
 	"log/slog"
 	"time"
 
@@ -19,9 +20,11 @@ import (
 	"moo-kratha-pos/api/internal/httpx"
 	"moo-kratha-pos/api/internal/imaging"
 	"moo-kratha-pos/api/internal/menu"
+	"moo-kratha-pos/api/internal/notify"
 	"moo-kratha-pos/api/internal/orders"
 	"moo-kratha-pos/api/internal/packages"
 	"moo-kratha-pos/api/internal/payments"
+	"moo-kratha-pos/api/internal/realtime"
 	"moo-kratha-pos/api/internal/sessions"
 	"moo-kratha-pos/api/internal/settings"
 	"moo-kratha-pos/api/internal/users"
@@ -33,6 +36,9 @@ type Deps struct {
 	Gorm   *gorm.DB
 	Config config.Config
 	Logger *slog.Logger
+	// Hub is the WebSocket hub. The caller keeps it to publish notifications from outside a request (the timer
+	// worker); when nil, the server makes its own.
+	Hub *realtime.Hub
 }
 
 // New builds the Fiber app with all routes under /api/v1.
@@ -48,6 +54,11 @@ func New(d Deps) (*fiber.App, error) {
 		TrustProxyConfig: fiber.TrustProxyConfig{Loopback: true, Private: true},
 	})
 
+	hub := d.Hub
+	if hub == nil {
+		hub = realtime.New(realtime.Options{})
+	}
+
 	app.Use(recover.New())
 	app.Use(requestid.New())
 	app.Use(requestLogger(d.Logger))
@@ -61,7 +72,7 @@ func New(d Deps) (*fiber.App, error) {
 	authH := auth.NewHandler(authSvc, store, tokens, d.Config.CookieSecure)
 	authH.Register(v1)
 
-	admin := v1.Group("/admin", authH.Authenticate())
+	admin := v1.Group("/admin", authH.Authenticate(), hub.SignalOnWrite(d.Gorm, true))
 	users.NewHandler(d.Gorm).Register(admin)
 	audit.NewHandler(d.Gorm).Register(admin)
 	settings.NewHandler(d.Gorm).Register(admin)
@@ -71,10 +82,15 @@ func New(d Deps) (*fiber.App, error) {
 	if err != nil {
 		return nil, err
 	}
-	pos := v1.Group("/pos", authH.Authenticate())
+	pos := v1.Group("/pos", authH.Authenticate(), hub.SignalOnWrite(d.Gorm, false))
 	sessions.NewHandler(d.Gorm, loc).Register(pos)
 	orders.NewHandler(d.Gorm, loc).Register(pos)
 	payments.NewHandler(d.Gorm, loc).Register(pos)
+	hub.RegisterStaffTicket(pos)
+	realtime.RegisterNotifications(pos, d.Gorm)
+	hub.Register(v1, func(ctx context.Context, id *realtime.Identity, after int64) ([]notify.Event, error) {
+		return realtime.Backlog(ctx, d.Gorm, id, after, time.Now())
+	}, d.Logger)
 
 	images, err := imaging.NewStore(d.Config.UploadDir)
 	if err != nil {
@@ -85,6 +101,21 @@ func New(d Deps) (*fiber.App, error) {
 	menuH.RegisterPublic(v1)
 	packages.NewHandler(d.Gorm).Register(admin)
 	customerH := customer.NewHandler(d.Gorm, d.Config.JWTSecret, loc)
+	customerH.OnChange(func(c fiber.Ctx, ss *sessions.Session, newOrder bool) {
+		hub.Signal(ss.BranchID, &ss.ID, realtime.TopicTable)
+		hub.Signal(ss.BranchID, &ss.ID, realtime.TopicOrder)
+		if !newOrder {
+			return
+		}
+		if e, err := realtime.LatestOrderEvent(c.Context(), d.Gorm, ss.ID); err != nil {
+			d.Logger.Error("load order event", "error", err)
+		} else if e != nil {
+			hub.Notify(*e)
+		}
+	})
+	customerH.WithTicket(func(c fiber.Ctx, ss *sessions.Session) error {
+		return hub.GuestTicket(c, &realtime.Identity{BranchID: ss.BranchID, SessionID: ss.ID})
+	})
 	customerH.RegisterAdmin(admin)
 	customerH.RegisterPublic(v1)
 

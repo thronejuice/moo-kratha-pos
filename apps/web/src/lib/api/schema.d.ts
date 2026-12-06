@@ -1220,10 +1220,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pos/ws-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get a single-use ticket to open the WebSocket
+         * @description Needs sessions.read or orders.read. The ticket lives 30 seconds and works once; it fixes the identity and the
+         *     room (the branch) of the connection. Connect to GET /ws?ticket=...&last_id=N.
+         */
+        post: operations["createStaffWsTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customer/ws-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get a single-use WebSocket ticket for a guest
+         * @description Same as the staff ticket; the room is the guest's own dining session.
+         */
+        post: operations["createCustomerWsTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pos/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Notifications from the last 10 minutes the caller may see
+         * @description Time warnings and "guests ordered" notices after the given id, oldest first (at most 100). The WebSocket
+         *     sends the same list when it reconnects with last_id.
+         */
+        get: operations["listNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * WebSocket upgrade
+         * @description Messages are JSON. The server sends `hello` first, then (when last_id is given) the notifications missed in
+         *     the last 10 minutes, then live `signal` messages (topic table.changed | order.changed | config.changed,
+         *     optionally with the session_id; the client refetches from the normal API) and `notification` messages
+         *     (kind session.warning | session.expired | order.created, with an increasing id to dedupe on).
+         *     The client may send only {"type":"ack","last_id":N} and {"type":"ping"} (answered by {"type":"pong"}).
+         *     The server pings every 30 s and drops a client silent for 90 s; 5 connections per user, 200 per branch.
+         */
+        get: operations["connectWebSocket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        WsTicketResponse: {
+            /** @constant */
+            success: true;
+            data: {
+                ticket: string;
+                /** Format: date-time */
+                expires_at: string;
+            };
+        };
+        RealtimeMessage: {
+            /** @enum {string} */
+            type: "hello" | "signal" | "notification" | "pong";
+            /** @enum {string} */
+            topic?: "table.changed" | "order.changed" | "config.changed";
+            /** Format: uuid */
+            session_id?: string;
+            /** Format: int64 */
+            id?: number;
+            /** @enum {string} */
+            kind?: "session.warning" | "session.expired" | "order.created";
+            payload?: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at?: string;
+        };
+        NotificationListResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["RealtimeMessage"][];
+        };
         Package: {
             /** Format: uuid */
             id: string;
@@ -4368,6 +4486,94 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    createStaffWsTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ticket */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WsTicketResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createCustomerWsTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ticket */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WsTicketResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    listNotifications: {
+        parameters: {
+            query?: {
+                after?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notifications */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationListResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    connectWebSocket: {
+        parameters: {
+            query: {
+                ticket: string;
+                last_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switching protocols */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
         };
     };
 }
