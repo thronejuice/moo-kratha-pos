@@ -337,6 +337,9 @@ func (s *Service) Open(ctx context.Context, p *authz.Principal, tableID uuid.UUI
 				return err
 			}
 		}
+		if err := ScheduleTimerJobs(ctx, tx, &ss, 1, now); err != nil {
+			return err
+		}
 		if out, err = s.session(ctx, tx, p, ss.ID, false); err != nil {
 			return err
 		}
@@ -456,6 +459,19 @@ func (s *Service) Extend(ctx context.Context, p *authz.Principal, sid uuid.UUID,
 		if err := tx.Model(&Session{}).Where("id = ?", sid).Update("expires_at", next).Error; err != nil {
 			return err
 		}
+		// The old alerts no longer match the clock: replace them with a new generation.
+		if err := CancelTimerJobs(ctx, tx, sid); err != nil {
+			return err
+		}
+		var extensions int64
+		if err := tx.Model(&Extension{}).Where("session_id = ?", sid).Count(&extensions).Error; err != nil {
+			return fmt.Errorf("count extensions: %w", err)
+		}
+		rescheduled := *ss
+		rescheduled.ExpiresAt = next
+		if err := ScheduleTimerJobs(ctx, tx, &rescheduled, int(extensions)+1, now); err != nil {
+			return err
+		}
 		if out, err = s.session(ctx, tx, p, sid, false); err != nil {
 			return err
 		}
@@ -552,6 +568,9 @@ func (s *Service) Cancel(ctx context.Context, p *authz.Principal, sid uuid.UUID,
 		}
 		upd := map[string]any{"status": StatusCancelled, "closed_at": s.now(), "closed_by": p.UserID, "cancel_reason": reason}
 		if err := tx.Model(&Session{}).Where("id = ?", sid).Updates(upd).Error; err != nil {
+			return err
+		}
+		if err := CancelTimerJobs(ctx, tx, sid); err != nil {
 			return err
 		}
 		if out, err = s.session(ctx, tx, p, sid, false); err != nil {

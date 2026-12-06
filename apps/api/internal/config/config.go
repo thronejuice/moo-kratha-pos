@@ -24,6 +24,10 @@ type Config struct {
 	RefreshTTL   time.Duration
 	CookieSecure bool
 
+	// TimerWorkerEnabled starts the loop that raises session warnings; several API instances may run it at once.
+	TimerWorkerEnabled  bool
+	TimerWorkerInterval time.Duration
+
 	// UploadDir is where processed images are stored (a Docker volume in production).
 	UploadDir string
 }
@@ -67,6 +71,16 @@ func load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("invalid COOKIE_SECURE %q", getenv("COOKIE_SECURE"))
 	}
 	cfg.CookieSecure = secure
+
+	workerOn, err := strconv.ParseBool(valueOr(getenv("TIMER_WORKER_ENABLED"), "true"))
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid TIMER_WORKER_ENABLED %q", getenv("TIMER_WORKER_ENABLED"))
+	}
+	cfg.TimerWorkerEnabled = workerOn
+	cfg.TimerWorkerInterval, err = time.ParseDuration(valueOr(getenv("TIMER_WORKER_INTERVAL"), "1s"))
+	if err != nil || cfg.TimerWorkerInterval < 100*time.Millisecond || cfg.TimerWorkerInterval > time.Minute {
+		return Config{}, fmt.Errorf("invalid TIMER_WORKER_INTERVAL %q (between 100ms and 1m)", getenv("TIMER_WORKER_INTERVAL"))
+	}
 	return cfg, nil
 }
 

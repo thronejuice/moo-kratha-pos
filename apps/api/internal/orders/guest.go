@@ -15,6 +15,7 @@ import (
 
 	"moo-kratha-pos/api/internal/audit"
 	"moo-kratha-pos/api/internal/httpx"
+	"moo-kratha-pos/api/internal/notify"
 	"moo-kratha-pos/api/internal/sessions"
 )
 
@@ -112,6 +113,9 @@ func (s *Service) CreateAsGuest(ctx context.Context, ss *sessions.Session, key u
 		if order, err = s.place(ctx, tx, locked, in, SourceQR, nil, now); err != nil {
 			return err
 		}
+		if err := raiseOrderEvent(ctx, tx, locked, order); err != nil {
+			return err
+		}
 		err = tx.WithContext(ctx).Exec(`INSERT INTO order_requests (dining_session_id, idempotency_key, request_hash, order_id) VALUES (?, ?, ?, ?)`,
 			locked.ID, key, hash, order.ID).Error
 		if err != nil {
@@ -123,6 +127,30 @@ func (s *Service) CreateAsGuest(ctx context.Context, ss *sessions.Session, key u
 		return nil, false, wrap(err, "create guest order")
 	}
 	return order, replayed, nil
+}
+
+// raiseOrderEvent tells the floor and the kitchen that guests ordered. Staff orders raise none: they know.
+func raiseOrderEvent(ctx context.Context, tx *gorm.DB, ss *sessions.Session, o *Order) error {
+	var table struct{ Code string }
+	if err := tx.WithContext(ctx).Table("tables").Select("code").Where("id = ?", ss.TableID).Take(&table).Error; err != nil {
+		return fmt.Errorf("load table: %w", err)
+	}
+	lines := 0
+	for _, it := range o.Items {
+		lines += it.Quantity
+	}
+	payload, err := json.Marshal(map[string]any{
+		"session_id": ss.ID, "table_id": ss.TableID, "table_code": table.Code,
+		"order_id": o.ID, "order_number": o.OrderNumber, "item_count": lines,
+	})
+	if err != nil {
+		return fmt.Errorf("marshal payload: %w", err)
+	}
+	sid := ss.ID
+	ev := notify.Event{RestaurantID: ss.RestaurantID, BranchID: ss.BranchID, SessionID: &sid,
+		Kind: notify.KindOrderCreated, EventKey: "order:" + o.ID.String(), Payload: payload}
+	_, err = notify.Insert(ctx, tx, &ev)
+	return err
 }
 
 // CancelItemAsGuest lets guests undo a mistake: a pending item of a QR order can be cancelled within the

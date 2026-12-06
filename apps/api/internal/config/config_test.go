@@ -24,6 +24,19 @@ func TestLoadDefaults(t *testing.T) {
 	}
 }
 
+func TestLoadTimerWorkerSettings(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://x", "JWT_SECRET": validSecret}
+	cfg, err := load(env(base))
+	if err != nil || !cfg.TimerWorkerEnabled || cfg.TimerWorkerInterval.Seconds() != 1 {
+		t.Fatalf("defaults: %+v err=%v", cfg, err)
+	}
+	off := map[string]string{"DATABASE_URL": "postgres://x", "JWT_SECRET": validSecret, "TIMER_WORKER_ENABLED": "false", "TIMER_WORKER_INTERVAL": "500ms"}
+	cfg, err = load(env(off))
+	if err != nil || cfg.TimerWorkerEnabled || cfg.TimerWorkerInterval.Milliseconds() != 500 {
+		t.Fatalf("override: %+v err=%v", cfg, err)
+	}
+}
+
 func TestLoadCookieSecureOverride(t *testing.T) {
 	cfg, err := load(env(map[string]string{"DATABASE_URL": "postgres://x", "JWT_SECRET": validSecret, "COOKIE_SECURE": "false"}))
 	if err != nil || cfg.CookieSecure {
@@ -53,6 +66,9 @@ func TestLoadErrors(t *testing.T) {
 		"port out of range":    with("API_PORT", "70000"),
 		"bad timezone":         with("TIMEZONE", "Mars/Base"),
 		"bad cookie flag":      with("COOKIE_SECURE", "maybe"),
+		"bad worker flag":      with("TIMER_WORKER_ENABLED", "maybe"),
+		"worker too fast":      with("TIMER_WORKER_INTERVAL", "1ms"),
+		"worker not duration":  with("TIMER_WORKER_INTERVAL", "soon"),
 	}
 	for name, vars := range cases {
 		t.Run(name, func(t *testing.T) {

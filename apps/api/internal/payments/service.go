@@ -402,6 +402,9 @@ func (s *Service) Close(ctx context.Context, p *authz.Principal, sid uuid.UUID, 
 		if err := tx.Model(&sessions.Session{}).Where("id = ?", sid).Updates(upd).Error; err != nil {
 			return err
 		}
+		if err := sessions.CancelTimerJobs(ctx, tx, sid); err != nil {
+			return err
+		}
 		var cfg struct{ RequireCleaning bool }
 		if err := tx.Table("restaurants").Select("require_cleaning").Where("id = ?", p.RestaurantID).Take(&cfg).Error; err != nil {
 			return fmt.Errorf("load settings: %w", err)
