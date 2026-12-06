@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.7.0
+  version: 0.8.0
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
@@ -1234,6 +1234,177 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /pos/sessions/{id}/request-payment:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: requestPayment
+      summary: Ask for the bill and freeze ordering (permission payments.write)
+      tags: [pos]
+      description: "Moves an active session to payment_pending."
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiningSessionResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /pos/sessions/{id}/resume:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: resumeSession
+      summary: Go back to ordering from payment_pending (permission payments.write)
+      tags: [pos]
+      description: "Refused while a payment is not voided (SESSION_HAS_PAYMENTS)."
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiningSessionResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /pos/sessions/{id}/discount:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      operationId: setDiscount
+      summary: Set the bill discount (permission payments.discount)
+      tags: [pos]
+      description: "One discount per bill; setting again replaces it. Comes off the subtotal before the service charge. Refused once a payment exists."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DiscountRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BillResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: removeDiscount
+      summary: Remove the bill discount (permission payments.discount)
+      tags: [pos]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BillResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /pos/sessions/{id}/payments:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: listPayments
+      summary: Payments of a session including voided ones (permission payments.read)
+      tags: [pos]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentListResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createPayment
+      summary: Take payment for the whole balance (permission payments.write)
+      tags: [pos]
+      description: "Only while the session is payment_pending. Partial payments are not supported yet (PARTIAL_PAYMENT_NOT_SUPPORTED). Cash needs received >= balance; change is returned."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PaymentRequest" }
+      responses:
+        "201":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /pos/sessions/{id}/close:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: closeSession
+      summary: Settle the bill and close the table (permission payments.write)
+      tags: [pos]
+      description: "Requires a zero balance (BALANCE_DUE). Issues the receipt number, stores the settled bill, and puts the table in cleaning when require_cleaning is on."
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CloseResultResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /pos/sessions/{id}/receipt:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getReceipt
+      summary: Receipt of a closed session (permission payments.read)
+      tags: [pos]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReceiptResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /pos/payments/{id}/void:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: voidPayment
+      summary: Void a payment while its session is open (permission payments.void)
+      tags: [pos]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VoidRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1256,7 +1427,7 @@ components:
       schema: { type: integer, minimum: 0, default: 0 }
   responses:
     Error:
-      description: Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT, PACKAGE_NOT_FOUND, PACKAGE_NAME_TAKEN, PACKAGE_IN_USE, GUEST_TYPE_NOT_FOUND, GUEST_TYPE_NAME_TAKEN, GUEST_TYPE_IN_USE, HEIGHT_RANGE_OVERLAP, SESSION_NOT_FOUND, SESSION_NOT_OPEN, SESSION_NOT_ACTIVE, TABLE_OCCUPIED, TABLE_DISABLED, TABLE_CLEANING, TABLE_NOT_CLEANING, INVALID_PACKAGE, ORDER_ITEM_NOT_FOUND, SESSION_EXPIRED, SESSION_HAS_ORDERS, ITEM_NOT_IN_PACKAGE, INVALID_TRANSITION, ITEM_ALREADY_CANCELLED.
+      description: Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT, PACKAGE_NOT_FOUND, PACKAGE_NAME_TAKEN, PACKAGE_IN_USE, GUEST_TYPE_NOT_FOUND, GUEST_TYPE_NAME_TAKEN, GUEST_TYPE_IN_USE, HEIGHT_RANGE_OVERLAP, SESSION_NOT_FOUND, SESSION_NOT_OPEN, SESSION_NOT_ACTIVE, TABLE_OCCUPIED, TABLE_DISABLED, TABLE_CLEANING, TABLE_NOT_CLEANING, INVALID_PACKAGE, ORDER_ITEM_NOT_FOUND, SESSION_EXPIRED, SESSION_HAS_ORDERS, ITEM_NOT_IN_PACKAGE, INVALID_TRANSITION, ITEM_ALREADY_CANCELLED, SESSION_HAS_PAYMENTS, SESSION_NOT_PENDING_PAYMENT, ALREADY_PAID, PARTIAL_PAYMENT_NOT_SUPPORTED, INSUFFICIENT_CASH, DISCOUNT_TOO_LARGE, DISCOUNT_NOT_FOUND, PAYMENT_NOT_FOUND, PAYMENT_ALREADY_VOIDED, BALANCE_DUE, SESSION_NOT_CLOSED.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
@@ -1404,7 +1575,7 @@ components:
               quantity: { type: integer, minimum: 1, maximum: 999 }
     Quote:
       type: object
-      required: [lines, subtotal, service_charge_rate, service_charge, rounding_mode, rounding_adjustment, total, vat_rate, vat_included]
+      required: [lines, subtotal, discount, service_charge_rate, service_charge, rounding_mode, rounding_adjustment, total, vat_rate, vat_included]
       properties:
         lines:
           type: array
@@ -1418,6 +1589,7 @@ components:
               quantity: { type: integer }
               amount: { type: number }
         subtotal: { type: number, description: Sum of the displayed lines, VAT included }
+        discount: { type: number, description: Taken off the subtotal before the service charge; 0 when none }
         service_charge_rate: { type: number }
         service_charge: { type: number }
         rounding_mode: { type: string, enum: [none, baht] }
@@ -1567,7 +1739,7 @@ components:
         created_at: { type: string, format: date-time }
     DiningSession:
       type: object
-      required: [id, table_id, session_number, package_id, package_name, package_price, started_at, duration_minutes, warning_offsets_minutes, expires_at, closed_at, status, cancel_reason, opened_by, closed_by, created_at, updated_at, guests, extensions, moves]
+      required: [id, table_id, session_number, package_id, package_name, package_price, started_at, duration_minutes, warning_offsets_minutes, expires_at, closed_at, status, cancel_reason, receipt_number, opened_by, closed_by, created_at, updated_at, guests, extensions, moves]
       properties:
         id: { type: string, format: uuid }
         table_id: { type: string, format: uuid }
@@ -1582,6 +1754,7 @@ components:
         closed_at: { type: [string, "null"], format: date-time }
         status: { type: string, enum: [active, payment_pending, completed, cancelled] }
         cancel_reason: { type: [string, "null"] }
+        receipt_number: { type: [string, "null"], description: "Set when the table is closed, e.g. R-20261206-0001" }
         opened_by: { type: [string, "null"], format: uuid }
         closed_by: { type: [string, "null"], format: uuid }
         created_at: { type: string, format: date-time }
@@ -1747,9 +1920,20 @@ components:
       allOf:
         - $ref: "#/components/schemas/Quote"
         - type: object
-          required: [session_id]
+          required: [session_id, discount_info, paid, remaining]
           properties:
             session_id: { type: string, format: uuid }
+            discount_info:
+              oneOf:
+                - type: object
+                  required: [kind, value, reason]
+                  properties:
+                    kind: { type: string, enum: [amount, percent] }
+                    value: { type: number }
+                    reason: { type: string }
+                - type: "null"
+            paid: { type: number, description: Sum of payments not voided }
+            remaining: { type: number, description: Total minus paid }
     BillResponse:
       type: object
       required: [success, data]
@@ -1785,6 +1969,95 @@ components:
       additionalProperties: false
       properties:
         reason: { type: string, maxLength: 500 }
+    Payment:
+      type: object
+      required: [id, session_id, method, amount, received, change_amount, reference, status, void_reason, voided_by, voided_at, created_by, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        session_id: { type: string, format: uuid }
+        method: { type: string, enum: [cash, transfer] }
+        amount: { type: number, description: Applied to the bill }
+        received: { type: [number, "null"], description: Cash handed over; null for transfers }
+        change_amount: { type: number }
+        reference: { type: string }
+        status: { type: string, enum: [paid, voided] }
+        void_reason: { type: [string, "null"] }
+        voided_by: { type: [string, "null"], format: uuid }
+        voided_at: { type: [string, "null"], format: date-time }
+        created_by: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    PaymentResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/Payment" }
+    PaymentListResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { type: array, items: { $ref: "#/components/schemas/Payment" } }
+    CloseResult:
+      type: object
+      required: [session_id, receipt_number, closed_at]
+      properties:
+        session_id: { type: string, format: uuid }
+        receipt_number: { type: string }
+        closed_at: { type: string, format: date-time }
+    CloseResultResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/CloseResult" }
+    Receipt:
+      type: object
+      required: [receipt_number, session_number, restaurant_name, branch_name, branch_address, branch_phone, table_code, started_at, closed_at, closed_by, guests, bill, payments]
+      properties:
+        receipt_number: { type: string }
+        session_number: { type: string }
+        restaurant_name: { type: string }
+        branch_name: { type: string }
+        branch_address: { type: string }
+        branch_phone: { type: string }
+        table_code: { type: string }
+        started_at: { type: string, format: date-time }
+        closed_at: { type: string, format: date-time }
+        closed_by: { type: string }
+        guests: { type: array, items: { $ref: "#/components/schemas/Guest" } }
+        bill: { $ref: "#/components/schemas/Bill" }
+        payments: { type: array, items: { $ref: "#/components/schemas/Payment" } }
+    ReceiptResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/Receipt" }
+    DiscountRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, value, reason]
+      properties:
+        kind: { type: string, enum: [amount, percent] }
+        value: { type: number, exclusiveMinimum: 0, description: Baht with at most 2 decimals, or a percent up to 100 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    PaymentRequest:
+      type: object
+      additionalProperties: false
+      required: [method]
+      properties:
+        method: { type: string, enum: [cash, transfer] }
+        amount: { type: number, exclusiveMinimum: 0, description: Optional; must equal the balance }
+        received: { type: number, exclusiveMinimum: 0, description: Cash only; defaults to the balance }
+        reference: { type: string, maxLength: 100 }
+    VoidRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500 }
     Settings:
       type: object
       required: [restaurant, branch]

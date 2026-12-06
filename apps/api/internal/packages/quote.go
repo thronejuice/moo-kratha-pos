@@ -46,6 +46,7 @@ type QuoteLine struct {
 type QuoteResult struct {
 	Lines              []QuoteLine `json:"lines"`
 	Subtotal           float64     `json:"subtotal"`
+	Discount           float64     `json:"discount"`
 	ServiceChargeRate  float64     `json:"service_charge_rate"`
 	ServiceCharge      float64     `json:"service_charge"`
 	RoundingMode       string      `json:"rounding_mode"`
@@ -136,7 +137,7 @@ func (s *Service) Quote(ctx context.Context, p *authz.Principal, in QuoteInput) 
 		Lines: make([]QuoteLine, len(q.Lines)), Subtotal: f(q.Subtotal),
 		ServiceChargeRate: settings.ServiceChargeRate, ServiceCharge: f(q.ServiceCharge),
 		RoundingMode: settings.RoundingMode, RoundingAdjustment: f(q.RoundingAdjustment),
-		Total: f(q.Total), VATRate: settings.VATRate, VATIncluded: f(q.VATIncluded),
+		Discount: f(q.Discount), Total: f(q.Total), VATRate: settings.VATRate, VATIncluded: f(q.VATIncluded),
 	}
 	for i, l := range q.Lines {
 		res.Lines[i] = QuoteLine{Kind: l.Kind, Description: l.Description, UnitPrice: f(l.UnitPrice), Quantity: l.Quantity, Amount: f(l.Amount)}

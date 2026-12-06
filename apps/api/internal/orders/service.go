@@ -2,6 +2,7 @@ package orders
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -242,7 +243,7 @@ func (s *Service) itemForUpdate(ctx context.Context, tx *gorm.DB, p *authz.Princ
 	if err := tx.WithContext(ctx).Where("id = ?", itemID).Take(&it).Error; err != nil {
 		return nil, nil, nil, fmt.Errorf("reload item: %w", err)
 	}
-	ss, err := s.session(ctx, tx, p, o.SessionID, false)
+	ss, err := s.session(ctx, tx, p, o.SessionID, true)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -307,6 +308,13 @@ func (s *Service) CancelItem(ctx context.Context, p *authz.Principal, itemID uui
 		if ss.Status != sessions.StatusActive && ss.Status != sessions.StatusPaymentPending {
 			return httpx.NewError(fiber.StatusConflict, "SESSION_NOT_OPEN", "This session is already closed")
 		}
+		var paid int64
+		if err := tx.Table("payments").Where("dining_session_id = ? AND status = 'paid'", ss.ID).Count(&paid).Error; err != nil {
+			return fmt.Errorf("count payments: %w", err)
+		}
+		if paid > 0 {
+			return httpx.NewError(fiber.StatusConflict, "SESSION_HAS_PAYMENTS", "Void the payment before changing the order")
+		}
 		if it.Status == StatusCancelled {
 			return httpx.NewError(fiber.StatusConflict, "ITEM_ALREADY_CANCELLED", "This item is already cancelled")
 		}
@@ -338,18 +346,35 @@ func (s *Service) CancelItem(ctx context.Context, p *authz.Principal, itemID uui
 }
 
 // Bill prices the session: package lines from the frozen guest counts and percentages, plus every
-// extra item not cancelled, at the price it was ordered at. Rates come from the current settings.
+// extra item not cancelled, at the price it was ordered at, less any discount. Rates come from the current
+// settings, except for a completed session, whose stored snapshot is returned unchanged.
 func (s *Service) Bill(ctx context.Context, p *authz.Principal, sid uuid.UUID) (*Bill, error) {
-	ss, err := s.session(ctx, s.db, p, sid, false)
+	return s.BillIn(ctx, s.db, p, sid)
+}
+
+// BillIn is Bill on a given connection, so a caller holding a transaction sees its own writes.
+func (s *Service) BillIn(ctx context.Context, tx *gorm.DB, p *authz.Principal, sid uuid.UUID) (*Bill, error) {
+	ss, err := s.session(ctx, tx, p, sid, false)
 	if err != nil {
 		return nil, err
 	}
+	if ss.Status == sessions.StatusCompleted {
+		var snap struct{ BillSnapshot []byte }
+		if err := tx.WithContext(ctx).Table("dining_sessions").Select("bill_snapshot").Where("id = ?", sid).Take(&snap).Error; err != nil {
+			return nil, fmt.Errorf("load bill snapshot: %w", err)
+		}
+		var b Bill
+		if err := json.Unmarshal(snap.BillSnapshot, &b); err != nil {
+			return nil, fmt.Errorf("read bill snapshot: %w", err)
+		}
+		return &b, nil
+	}
 	var guests []sessions.Guest
-	if err := s.db.WithContext(ctx).Where("session_id = ?", sid).Order("created_at, id").Find(&guests).Error; err != nil {
+	if err := tx.WithContext(ctx).Where("session_id = ?", sid).Order("created_at, id").Find(&guests).Error; err != nil {
 		return nil, fmt.Errorf("load guests: %w", err)
 	}
 	var items []Item
-	err = s.db.WithContext(ctx).Joins("JOIN orders o ON o.id = order_items.order_id").
+	err = tx.WithContext(ctx).Joins("JOIN orders o ON o.id = order_items.order_id").
 		Where("o.dining_session_id = ? AND order_items.pricing_type = ? AND order_items.status <> ?", sid, menu.PricingExtra, StatusCancelled).
 		Order("order_items.created_at, order_items.id").Find(&items).Error
 	if err != nil {
@@ -360,9 +385,18 @@ func (s *Service) Bill(ctx context.Context, p *authz.Principal, sid uuid.UUID) (
 		ServiceChargeRate float64
 		RoundingMode      string
 	}
-	if err := s.db.WithContext(ctx).Table("restaurants").Select("vat_rate, service_charge_rate, rounding_mode").
+	if err := tx.WithContext(ctx).Table("restaurants").Select("vat_rate, service_charge_rate, rounding_mode").
 		Where("id = ?", p.RestaurantID).Take(&cfg).Error; err != nil {
 		return nil, fmt.Errorf("load settings: %w", err)
+	}
+	var disc []DiscountInfo
+	if err := tx.WithContext(ctx).Table("session_discounts").Select("kind, value, reason").Where("session_id = ?", sid).Scan(&disc).Error; err != nil {
+		return nil, fmt.Errorf("load discount: %w", err)
+	}
+	var paid float64
+	if err := tx.WithContext(ctx).Table("payments").Select("COALESCE(SUM(amount), 0)").
+		Where("dining_session_id = ? AND status = 'paid'", sid).Scan(&paid).Error; err != nil {
+		return nil, fmt.Errorf("sum payments: %w", err)
 	}
 
 	pg := make([]pricing.Guests, len(guests))
@@ -384,15 +418,21 @@ func (s *Service) Bill(ctx context.Context, p *authz.Principal, sid uuid.UUID) (
 		at[k] = len(extras)
 		extras = append(extras, pricing.Extra{Name: it.Name, UnitPrice: decimal.NewFromFloat(it.UnitPrice), Quantity: it.Quantity})
 	}
+	var pd *pricing.Discount
+	var info *DiscountInfo
+	if len(disc) == 1 {
+		info = &disc[0]
+		pd = &pricing.Discount{Kind: info.Kind, Value: decimal.NewFromFloat(info.Value)}
+	}
 
-	q, err := pricing.Calculate(pricing.Settings{
+	q, err := pricing.CalculateWith(pricing.Settings{
 		VATRate: decimal.NewFromFloat(cfg.VATRate), ServiceChargeRate: decimal.NewFromFloat(cfg.ServiceChargeRate), RoundingMode: cfg.RoundingMode,
-	}, pricing.Package{Name: ss.PackageName, Price: decimal.NewFromFloat(ss.PackagePrice)}, pg, extras)
+	}, pricing.Package{Name: ss.PackageName, Price: decimal.NewFromFloat(ss.PackagePrice)}, pg, extras, pd)
 	if err != nil {
 		return nil, fmt.Errorf("price session: %w", err)
 	}
 	res := packages.QuoteResult{
-		Lines: make([]packages.QuoteLine, len(q.Lines)), Subtotal: money(q.Subtotal),
+		Lines: make([]packages.QuoteLine, len(q.Lines)), Subtotal: money(q.Subtotal), Discount: money(q.Discount),
 		ServiceChargeRate: cfg.ServiceChargeRate, ServiceCharge: money(q.ServiceCharge),
 		RoundingMode: cfg.RoundingMode, RoundingAdjustment: money(q.RoundingAdjustment),
 		Total: money(q.Total), VATRate: cfg.VATRate, VATIncluded: money(q.VATIncluded),
@@ -400,5 +440,9 @@ func (s *Service) Bill(ctx context.Context, p *authz.Principal, sid uuid.UUID) (
 	for i, l := range q.Lines {
 		res.Lines[i] = packages.QuoteLine{Kind: l.Kind, Description: l.Description, UnitPrice: money(l.UnitPrice), Quantity: l.Quantity, Amount: money(l.Amount)}
 	}
-	return &Bill{SessionID: sid, QuoteResult: res}, nil
+	paidD := decimal.NewFromFloat(paid).Round(2)
+	return &Bill{
+		SessionID: sid, QuoteResult: res, DiscountInfo: info,
+		Paid: money(paidD), Remaining: money(q.Total.Sub(paidD)),
+	}, nil
 }

@@ -57,10 +57,22 @@ type Item struct {
 // TableName maps Item to order_items.
 func (Item) TableName() string { return "order_items" }
 
-// Bill is the running total of a session: package lines for each guest type, plus extra items ordered.
+// DiscountInfo describes the discount applied to a bill.
+type DiscountInfo struct {
+	Kind   string  `json:"kind"`
+	Value  float64 `json:"value"`
+	Reason string  `json:"reason"`
+}
+
+// Bill is the running total of a session: package lines for each guest type, plus extra items ordered, less
+// any discount. Paid is the sum of payments not voided; Remaining is what is still owed. Once the session is
+// completed the bill is the snapshot stored at closing.
 type Bill struct {
 	SessionID uuid.UUID `json:"session_id"`
 	packages.QuoteResult
+	DiscountInfo *DiscountInfo `json:"discount_info"`
+	Paid         float64       `json:"paid"`
+	Remaining    float64       `json:"remaining"`
 }
 
 // orderStatus derives an order's status from its items: cancelled when all are, served when all remaining are

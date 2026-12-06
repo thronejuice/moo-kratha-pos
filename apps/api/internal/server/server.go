@@ -20,6 +20,7 @@ import (
 	"moo-kratha-pos/api/internal/menu"
 	"moo-kratha-pos/api/internal/orders"
 	"moo-kratha-pos/api/internal/packages"
+	"moo-kratha-pos/api/internal/payments"
 	"moo-kratha-pos/api/internal/sessions"
 	"moo-kratha-pos/api/internal/settings"
 	"moo-kratha-pos/api/internal/users"
@@ -81,6 +82,7 @@ func New(d Deps) (*fiber.App, error) {
 	pos := v1.Group("/pos", authH.Authenticate())
 	sessions.NewHandler(d.Gorm, loc).Register(pos)
 	orders.NewHandler(d.Gorm, loc).Register(pos)
+	payments.NewHandler(d.Gorm, loc).Register(pos)
 
 	return app, nil
 }

@@ -15,6 +15,7 @@ import { errorMessage } from "@/lib/api-errors";
 import type { components } from "@/lib/api/schema";
 
 import { OrderForm } from "./order-form";
+import { PaymentPanel } from "./payment-panel";
 import { OrderPanel } from "./order-panel";
 import { GuestCounts, type GuestType, toGuestInputs } from "./guest-counts";
 import {
@@ -358,6 +359,17 @@ export function SessionDialog({
                 open={isOpen}
                 refreshKey={refreshKey}
                 onChanged={onChanged}
+              />
+            )}
+            {mode === "view" && (
+              <PaymentPanel
+                sessionId={sessionId}
+                status={session.status}
+                onChanged={() => {
+                  setRefreshKey((k) => k + 1);
+                  onChanged();
+                  void load();
+                }}
               />
             )}
             {!isOpen && <p className="text-muted-foreground text-sm">session นี้ปิดแล้ว</p>}
