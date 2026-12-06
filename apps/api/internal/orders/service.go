@@ -86,12 +86,16 @@ func money(d decimal.Decimal) float64 {
 }
 
 func (s *Service) session(ctx context.Context, tx *gorm.DB, p *authz.Principal, sid uuid.UUID, lock bool) (*sessions.Session, error) {
+	return s.sessionIn(ctx, tx, p.BranchID, sid, lock)
+}
+
+func (s *Service) sessionIn(ctx context.Context, tx *gorm.DB, branchID, sid uuid.UUID, lock bool) (*sessions.Session, error) {
 	q := tx.WithContext(ctx)
 	if lock {
 		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
 	}
 	var ss sessions.Session
-	err := q.Where("id = ? AND branch_id = ?", sid, p.BranchID).Take(&ss).Error
+	err := q.Where("id = ? AND branch_id = ?", sid, branchID).Take(&ss).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, errSessionNotFound()
 	}
@@ -152,13 +156,8 @@ func (s *Service) order(ctx context.Context, tx *gorm.DB, id uuid.UUID) (*Order,
 // Create places an order for an active session. Included items must be part of the session's package.
 // After the session has expired only users with orders.cancel (managers) may still order.
 func (s *Service) Create(ctx context.Context, p *authz.Principal, sid uuid.UUID, in CreateInput, meta audit.Meta) (*Order, error) {
-	if len(in.Items) == 0 {
-		return nil, errValidation("an order needs at least one item")
-	}
-	for _, it := range in.Items {
-		if it.Quantity < 1 || it.Quantity > 99 {
-			return nil, errValidation("quantity must be between 1 and 99")
-		}
+	if err := validateLines(in); err != nil {
+		return nil, err
 	}
 	var out *Order
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -173,47 +172,10 @@ func (s *Service) Create(ctx context.Context, p *authz.Principal, sid uuid.UUID,
 		if !now.Before(ss.ExpiresAt) && !p.Has("orders.cancel") {
 			return httpx.NewError(fiber.StatusConflict, "SESSION_EXPIRED", "This session has run out of time; ask a manager to approve the order")
 		}
-		number, err := docnum.Next(tx, p.BranchID, "order", "O", now, s.loc)
-		if err != nil {
+		if out, err = s.place(ctx, tx, ss, in, "pos", &p.UserID, now); err != nil {
 			return err
 		}
-		o := Order{ID: id.New(), RestaurantID: p.RestaurantID, BranchID: p.BranchID, SessionID: sid, OrderNumber: number,
-			Source: "pos", Status: StatusPending, Note: strings.TrimSpace(in.Note), CreatedBy: &p.UserID}
-		if err := tx.Create(&o).Error; err != nil {
-			return err
-		}
-		for _, line := range in.Items {
-			var mi menu.Item
-			err := tx.WithContext(ctx).Where("id = ? AND restaurant_id = ?", line.MenuItemID, p.RestaurantID).Take(&mi).Error
-			if err != nil || !mi.IsActive {
-				if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-					return fmt.Errorf("load menu item: %w", err)
-				}
-				return httpx.NewError(fiber.StatusBadRequest, "INVALID_ITEM", "Menu item does not exist or is not available")
-			}
-			if mi.PricingType == menu.PricingIncluded {
-				var n int64
-				if err := tx.Table("package_items").Where("package_id = ? AND menu_item_id = ?", ss.PackageID, mi.ID).Count(&n).Error; err != nil {
-					return fmt.Errorf("check package item: %w", err)
-				}
-				if n == 0 {
-					return httpx.NewError(fiber.StatusBadRequest, "ITEM_NOT_IN_PACKAGE", mi.Name+" is not part of this session's package")
-				}
-			}
-			unit := decimal.NewFromFloat(mi.Price)
-			row := Item{
-				ID: id.New(), OrderID: o.ID, MenuItemID: mi.ID, Name: mi.Name, PricingType: mi.PricingType,
-				UnitPrice: money(unit), Quantity: line.Quantity, LineTotal: money(unit.Round(2).Mul(decimal.NewFromInt(int64(line.Quantity)))),
-				Note: strings.TrimSpace(line.Note), Status: StatusPending,
-			}
-			if err := tx.Create(&row).Error; err != nil {
-				return err
-			}
-		}
-		if out, err = s.order(ctx, tx, o.ID); err != nil {
-			return err
-		}
-		return audit.Record(ctx, tx, entry(p, "order.create", "order", o.ID, nil, out, meta))
+		return audit.Record(ctx, tx, entry(p, "order.create", "order", out.ID, nil, out, meta))
 	})
 	if err != nil {
 		return nil, wrap(err, "create order")
@@ -221,8 +183,63 @@ func (s *Service) Create(ctx context.Context, p *authz.Principal, sid uuid.UUID,
 	return out, nil
 }
 
+func validateLines(in CreateInput) error {
+	if len(in.Items) == 0 {
+		return errValidation("an order needs at least one item")
+	}
+	for _, it := range in.Items {
+		if it.Quantity < 1 || it.Quantity > 99 {
+			return errValidation("quantity must be between 1 and 99")
+		}
+	}
+	return nil
+}
+
+// place writes an order and its items for a locked, active session. source is "pos" or "qr"; by is the staff
+// member, or nil for a guest.
+func (s *Service) place(ctx context.Context, tx *gorm.DB, ss *sessions.Session, in CreateInput, source string, by *uuid.UUID, now time.Time) (*Order, error) {
+	number, err := docnum.Next(tx, ss.BranchID, "order", "O", now, s.loc)
+	if err != nil {
+		return nil, err
+	}
+	o := Order{ID: id.New(), RestaurantID: ss.RestaurantID, BranchID: ss.BranchID, SessionID: ss.ID, OrderNumber: number,
+		Source: source, Status: StatusPending, Note: strings.TrimSpace(in.Note), CreatedBy: by}
+	if err := tx.Create(&o).Error; err != nil {
+		return nil, err
+	}
+	for _, line := range in.Items {
+		var mi menu.Item
+		err := tx.WithContext(ctx).Where("id = ? AND restaurant_id = ?", line.MenuItemID, ss.RestaurantID).Take(&mi).Error
+		if err != nil || !mi.IsActive {
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, fmt.Errorf("load menu item: %w", err)
+			}
+			return nil, httpx.NewError(fiber.StatusBadRequest, "INVALID_ITEM", "Menu item does not exist or is not available")
+		}
+		if mi.PricingType == menu.PricingIncluded {
+			var n int64
+			if err := tx.Table("package_items").Where("package_id = ? AND menu_item_id = ?", ss.PackageID, mi.ID).Count(&n).Error; err != nil {
+				return nil, fmt.Errorf("check package item: %w", err)
+			}
+			if n == 0 {
+				return nil, httpx.NewError(fiber.StatusBadRequest, "ITEM_NOT_IN_PACKAGE", mi.Name+" is not part of this session's package")
+			}
+		}
+		unit := decimal.NewFromFloat(mi.Price)
+		row := Item{
+			ID: id.New(), OrderID: o.ID, MenuItemID: mi.ID, Name: mi.Name, PricingType: mi.PricingType,
+			UnitPrice: money(unit), Quantity: line.Quantity, LineTotal: money(unit.Round(2).Mul(decimal.NewFromInt(int64(line.Quantity)))),
+			Note: strings.TrimSpace(line.Note), Status: StatusPending,
+		}
+		if err := tx.Create(&row).Error; err != nil {
+			return nil, err
+		}
+	}
+	return s.order(ctx, tx, o.ID)
+}
+
 // itemForUpdate loads an order item of the actor's branch and locks its order.
-func (s *Service) itemForUpdate(ctx context.Context, tx *gorm.DB, p *authz.Principal, itemID uuid.UUID) (*Item, *Order, *sessions.Session, error) {
+func (s *Service) itemForUpdate(ctx context.Context, tx *gorm.DB, branchID, itemID uuid.UUID) (*Item, *Order, *sessions.Session, error) {
 	var it Item
 	err := tx.WithContext(ctx).Where("id = ?", itemID).Take(&it).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -232,7 +249,7 @@ func (s *Service) itemForUpdate(ctx context.Context, tx *gorm.DB, p *authz.Princ
 		return nil, nil, nil, fmt.Errorf("load item: %w", err)
 	}
 	var o Order
-	err = tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND branch_id = ?", it.OrderID, p.BranchID).Take(&o).Error
+	err = tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND branch_id = ?", it.OrderID, branchID).Take(&o).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil, nil, errItemNotFound()
 	}
@@ -243,7 +260,7 @@ func (s *Service) itemForUpdate(ctx context.Context, tx *gorm.DB, p *authz.Princ
 	if err := tx.WithContext(ctx).Where("id = ?", itemID).Take(&it).Error; err != nil {
 		return nil, nil, nil, fmt.Errorf("reload item: %w", err)
 	}
-	ss, err := s.session(ctx, tx, p, o.SessionID, true)
+	ss, err := s.sessionIn(ctx, tx, branchID, o.SessionID, true)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -269,7 +286,7 @@ func (s *Service) refreshStatus(ctx context.Context, tx *gorm.DB, orderID uuid.U
 func (s *Service) SetItemStatus(ctx context.Context, p *authz.Principal, itemID uuid.UUID, status string, meta audit.Meta) (*Order, error) {
 	var out *Order
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		it, _, ss, err := s.itemForUpdate(ctx, tx, p, itemID)
+		it, _, ss, err := s.itemForUpdate(ctx, tx, p.BranchID, itemID)
 		if err != nil {
 			return err
 		}
@@ -301,7 +318,7 @@ func (s *Service) CancelItem(ctx context.Context, p *authz.Principal, itemID uui
 	reason = strings.TrimSpace(reason)
 	var out *Order
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		it, _, ss, err := s.itemForUpdate(ctx, tx, p, itemID)
+		it, _, ss, err := s.itemForUpdate(ctx, tx, p.BranchID, itemID)
 		if err != nil {
 			return err
 		}

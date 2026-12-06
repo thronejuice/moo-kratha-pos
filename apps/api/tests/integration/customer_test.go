@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type qrBody struct {
@@ -284,4 +286,231 @@ func TestResolveIsRateLimited(t *testing.T) {
 	if !limited {
 		t.Error("expected a 429 after a burst of resolve calls")
 	}
+}
+
+// ---- placing orders as a guest ----
+
+type guestOrderBody struct {
+	OrderNumber string `json:"order_number"`
+	Source      string `json:"source"`
+	Status      string `json:"status"`
+	Items       []struct {
+		ID       string `json:"id"`
+		Quantity int    `json:"quantity"`
+		Status   string `json:"status"`
+	} `json:"items"`
+}
+
+func (c customerFixture) submit(t *testing.T, token, key string, items ...map[string]any) response {
+	t.Helper()
+	return c.f.doWithHeaders(t, "POST", "/customer/orders", token, map[string]string{"Idempotency-Key": key},
+		map[string]any{"items": items})
+}
+
+func (c customerFixture) countOrders(t *testing.T) int64 {
+	t.Helper()
+	var n int64
+	must(t, c.f.db.Raw(`SELECT COUNT(*) FROM orders WHERE dining_session_id = ?`, c.sess.ID).Scan(&n).Error)
+	return n
+}
+
+func TestGuestOrderIsPlacedAndSeenByStaff(t *testing.T) {
+	c := newCustomerFixture(t)
+	tok := c.mustResolve(t).Token
+	r := c.submit(t, tok, uuid.NewString(), line(c.pf.water, 2), line(c.pf.beer, 1))
+	if r.status != 201 {
+		t.Fatalf("submit: %d %s", r.status, r.raw)
+	}
+	o := decode[guestOrderBody](t, r)
+	if o.Source != "qr" || o.Status != "pending" || len(o.Items) != 2 || !strings.HasPrefix(o.OrderNumber, "O-") {
+		t.Fatalf("unexpected order: %+v", o)
+	}
+	// staff see it with the same list as any other order, and the bill includes the extra
+	staff := decode[[]orderBody](t, c.f.do(t, "GET", "/pos/sessions/"+c.sess.ID+"/orders", c.admin.token, nil))
+	if len(staff) != 1 || staff[0].OrderNumber != o.OrderNumber {
+		t.Errorf("staff view: %+v", staff)
+	}
+	if b := c.bill(t); extraLines(b) != 1 {
+		t.Errorf("bill must include the extra: %+v", b.Lines)
+	}
+	var actor *string
+	var n int64
+	must(t, c.f.db.Raw(`SELECT COUNT(*) FROM audit_logs WHERE action = 'order.create' AND actor_user_id IS NULL AND entity_id = ?`, staff[0].ID).Scan(&n).Error)
+	must(t, c.f.db.Raw(`SELECT created_by::text FROM orders WHERE id = ?`, staff[0].ID).Scan(&actor).Error)
+	if n != 1 || actor != nil {
+		t.Errorf("a guest order is audited without a staff actor: audit=%d created_by=%v", n, actor)
+	}
+}
+
+func TestGuestSubmitIsIdempotent(t *testing.T) {
+	c := newCustomerFixture(t)
+	tok := c.mustResolve(t).Token
+	key := uuid.NewString()
+	first := c.submit(t, tok, key, line(c.pf.beer, 1))
+	again := c.submit(t, tok, key, line(c.pf.beer, 1))
+	if first.status != 201 || again.status != 200 {
+		t.Fatalf("first %d, repeat %d (%s)", first.status, again.status, again.raw)
+	}
+	if decode[guestOrderBody](t, first).OrderNumber != decode[guestOrderBody](t, again).OrderNumber {
+		t.Error("a repeat must return the first order")
+	}
+	if n := c.countOrders(t); n != 1 {
+		t.Errorf("want 1 order, got %d", n)
+	}
+	if r := c.submit(t, tok, key, line(c.pf.beer, 3)); r.status != 422 || r.env.code() != "IDEMPOTENCY_KEY_REUSED" {
+		t.Errorf("same key, different basket: %d %s", r.status, r.raw)
+	}
+	// the same key means nothing in another session; a different key is a different order
+	if r := c.submit(t, tok, uuid.NewString(), line(c.pf.beer, 1)); r.status != 201 {
+		t.Errorf("new key: %d", r.status)
+	}
+	for name, k := range map[string]string{"missing": "", "not a uuid": "abc"} {
+		if r := c.submit(t, tok, k, line(c.pf.beer, 1)); r.status != 400 || r.env.code() != "IDEMPOTENCY_KEY_REQUIRED" {
+			t.Errorf("%s key: %d %s", name, r.status, r.raw)
+		}
+	}
+}
+
+func TestGuestConcurrentSubmitsWithOneKeyMakeOneOrder(t *testing.T) {
+	c := newCustomerFixture(t)
+	tok := c.mustResolve(t).Token
+	key := uuid.NewString()
+	statuses := make(chan int, 6)
+	for range 6 {
+		go func() { statuses <- c.submit(t, tok, key, line(c.pf.beer, 1)).status }()
+	}
+	created := 0
+	for range 6 {
+		switch s := <-statuses; s {
+		case 201:
+			created++
+		case 200:
+		default:
+			t.Errorf("unexpected status %d", s)
+		}
+	}
+	if created != 1 || c.countOrders(t) != 1 {
+		t.Errorf("want exactly one order, created=%d total=%d", created, c.countOrders(t))
+	}
+}
+
+func TestGuestOrderRulesAndLimits(t *testing.T) {
+	c := newCustomerFixture(t)
+	tok := c.mustResolve(t).Token
+	cat := c.f.newCategory(t, c.admin.token, "Other")
+	outside := c.f.newItem(t, c.admin.token, map[string]any{"category_id": cat.ID, "name": "Outside"}).ID
+
+	for name, tc := range map[string]struct {
+		item   map[string]any
+		status int
+		code   string
+	}{
+		"over the quantity limit": {line(c.pf.beer, 11), 400, "QUANTITY_LIMIT"},
+		"not in package":          {line(outside, 1), 400, "ITEM_NOT_IN_PACKAGE"},
+		"unknown item":            {line(uuid.NewString(), 1), 400, "INVALID_ITEM"},
+		"zero quantity":           {line(c.pf.beer, 0), 400, "VALIDATION_ERROR"},
+	} {
+		if r := c.submit(t, tok, uuid.NewString(), tc.item); r.status != tc.status || r.env.code() != tc.code {
+			t.Errorf("%s: %d %s", name, r.status, r.raw)
+		}
+	}
+	if n := c.countOrders(t); n != 0 {
+		t.Errorf("rejected orders must leave nothing behind, got %d", n)
+	}
+
+	// the limits are restaurant settings
+	if r := c.f.do(t, "PATCH", "/admin/settings/restaurant", c.admin.token, map[string]any{"qr_max_item_quantity": 3, "qr_max_pending_items": 2}); r.status != 200 {
+		t.Fatalf("settings: %d %s", r.status, r.raw)
+	}
+	if r := c.submit(t, tok, uuid.NewString(), line(c.pf.beer, 4)); r.status != 400 || r.env.code() != "QUANTITY_LIMIT" {
+		t.Errorf("new quantity limit: %d %s", r.status, r.raw)
+	}
+	if r := c.submit(t, tok, uuid.NewString(), line(c.pf.beer, 3), line(c.pf.water, 1)); r.status != 201 {
+		t.Fatalf("two pending items fit: %d %s", r.status, r.raw)
+	}
+	if r := c.submit(t, tok, uuid.NewString(), line(c.pf.beer, 1)); r.status != 409 || r.env.code() != "TOO_MANY_PENDING" {
+		t.Errorf("pending limit: %d %s", r.status, r.raw)
+	}
+	if r := c.f.do(t, "PATCH", "/admin/settings/restaurant", c.admin.token, map[string]any{"qr_max_item_quantity": 0}); r.status != 400 {
+		t.Errorf("invalid limit accepted: %d", r.status)
+	}
+}
+
+func TestGuestCannotOrderAfterExpiryOrWhileBilling(t *testing.T) {
+	c := newCustomerFixture(t)
+	tok := c.mustResolve(t).Token
+	must(t, c.f.db.Exec(`UPDATE dining_sessions SET expires_at = NOW() - interval '1 minute' WHERE id = ?`, c.sess.ID).Error)
+	if r := c.submit(t, tok, uuid.NewString(), line(c.pf.beer, 1)); r.status != 409 || r.env.code() != "SESSION_EXPIRED" {
+		t.Errorf("expired: %d %s", r.status, r.raw)
+	}
+	must(t, c.f.db.Exec(`UPDATE dining_sessions SET expires_at = NOW() + interval '1 hour', status = 'payment_pending' WHERE id = ?`, c.sess.ID).Error)
+	if r := c.submit(t, tok, uuid.NewString(), line(c.pf.beer, 1)); r.status != 409 || r.env.code() != "SESSION_NOT_ACTIVE" {
+		t.Errorf("billing: %d %s", r.status, r.raw)
+	}
+}
+
+func TestGuestCancelsOnlyAFreshPendingItemOfAGuestOrder(t *testing.T) {
+	c := newCustomerFixture(t)
+	tok := c.mustResolve(t).Token
+	cancel := func(item string) response {
+		return c.f.do(t, "POST", "/customer/order-items/"+item+"/cancel", tok, nil)
+	}
+	o := decode[guestOrderBody](t, c.submit(t, tok, uuid.NewString(), line(c.pf.beer, 1), line(c.pf.water, 1)))
+
+	r := cancel(o.Items[0].ID)
+	if r.status != 200 || decode[guestOrderBody](t, r).Items[0].Status != "cancelled" {
+		t.Fatalf("cancel: %d %s", r.status, r.raw)
+	}
+	if extraLines(c.bill(t)) != 0 {
+		t.Error("a cancelled extra must leave the bill")
+	}
+	if r := cancel(o.Items[0].ID); r.status != 409 || r.env.code() != "CANCEL_NOT_ALLOWED" {
+		t.Errorf("cancel twice: %d %s", r.status, r.raw)
+	}
+
+	// too late: the window has passed
+	must(t, c.f.db.Exec(`UPDATE order_items SET created_at = NOW() - interval '2 minutes' WHERE id = ?`, o.Items[1].ID).Error)
+	if r := cancel(o.Items[1].ID); r.status != 409 || r.env.code() != "CANCEL_NOT_ALLOWED" {
+		t.Errorf("after the window: %d %s", r.status, r.raw)
+	}
+
+	// already being prepared
+	fresh := decode[guestOrderBody](t, c.submit(t, tok, uuid.NewString(), line(c.pf.beer, 1)))
+	c.f.do(t, "PATCH", "/pos/order-items/"+fresh.Items[0].ID+"/status", c.admin.token, map[string]any{"status": "preparing"})
+	if r := cancel(fresh.Items[0].ID); r.status != 409 || r.env.code() != "CANCEL_NOT_ALLOWED" {
+		t.Errorf("preparing: %d %s", r.status, r.raw)
+	}
+
+	// an order staff placed is not the guests' to cancel
+	staffOrder := c.mustPlace(t, line(c.pf.beer, 1))
+	if r := cancel(staffOrder.Items[0].ID); r.status != 409 || r.env.code() != "CANCEL_NOT_ALLOWED" {
+		t.Errorf("staff order: %d %s", r.status, r.raw)
+	}
+	if r := cancel(uuid.NewString()); r.status != 404 {
+		t.Errorf("unknown item: %d", r.status)
+	}
+	if r := c.f.do(t, "POST", "/customer/order-items/"+o.Items[0].ID+"/cancel", "", nil); r.status != 401 {
+		t.Errorf("no token: %d", r.status)
+	}
+}
+
+func TestGuestCannotTouchAnotherTablesItems(t *testing.T) {
+	c := newCustomerFixture(t)
+	other := c.mustOpen(t, c.tables[1])
+	r := c.f.do(t, "POST", "/pos/sessions/"+other.ID+"/orders", c.admin.token, map[string]any{"items": []map[string]any{line(c.pf.beer, 1)}})
+	item := decode[orderBody](t, r).Items[0].ID
+	tok := c.mustResolve(t).Token
+	if r := c.f.do(t, "POST", "/customer/order-items/"+item+"/cancel", tok, nil); r.status != 404 {
+		t.Errorf("another table's item: %d %s", r.status, r.raw)
+	}
+}
+
+func extraLines(b quoteBody) int {
+	n := 0
+	for _, l := range b.Lines {
+		if l.Kind == "extra" {
+			n++
+		}
+	}
+	return n
 }

@@ -24,9 +24,9 @@ idempotency, (3) customer web UI and the QR print page, (4) browser e2e.
 
 ## Ordering rules (PR 2)
 - A guest order goes straight to `pending`, the same as a staff order, with `source = qr`; there is no approval step.
-- Max 10 of one item per order and 30 live `pending` items per table (restaurant settings).
-- Idempotency: the client sends an `Idempotency-Key` (UUID) per submit; repeating a key returns the first result.
-- A guest may cancel a `pending` item within 60 seconds; anything later needs staff.
+- Limits are restaurant settings: `qr_max_item_quantity` (default 10 of one item per order), `qr_max_pending_items` (30 live `pending` items per table), `qr_cancel_window_seconds` (60).
+- Idempotency: the client sends an `Idempotency-Key` (UUID) per submit. A repeat returns the first order (200, header `Idempotent-Replayed`); the same key with another basket is 422. Keys live in `order_requests`, per session, and are checked after the session row lock so concurrent retries make one order. It applies to the guest endpoint only.
+- A guest may cancel a `pending` item of a QR order within the window; anything later, or any staff order, needs staff.
 - No ordering after the session expires (a manager can still order for the table).
 - The cart lives in the browser (localStorage) per device; the order history is shared by the table.
 

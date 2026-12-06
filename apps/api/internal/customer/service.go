@@ -26,12 +26,13 @@ var qrTokenPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 type Service struct {
 	db     *gorm.DB
 	signer *Signer
+	orders *orders.Service
 	now    func() time.Time
 }
 
 // NewService creates the customer service.
-func NewService(db *gorm.DB, signer *Signer) *Service {
-	return &Service{db: db, signer: signer, now: func() time.Time { return time.Now().UTC() }}
+func NewService(db *gorm.DB, signer *Signer, loc *time.Location) *Service {
+	return &Service{db: db, signer: signer, orders: orders.NewService(db, loc), now: func() time.Time { return time.Now().UTC() }}
 }
 
 func wrap(err error, what string) error {
@@ -230,34 +231,81 @@ type OrderView struct {
 	Items       []OrderItemView `json:"items"`
 }
 
-// Orders returns every order of the session, oldest first. Staff names and cancel reasons are not exposed.
-func (s *Service) Orders(ctx context.Context, ss *sessions.Session) ([]OrderView, error) {
-	var os []orders.Order
-	if err := s.db.WithContext(ctx).Where("dining_session_id = ?", ss.ID).Order("created_at, id").Find(&os).Error; err != nil {
-		return nil, fmt.Errorf("list orders: %w", err)
-	}
-	out := make([]OrderView, 0, len(os))
-	if len(os) == 0 {
-		return out, nil
-	}
-	ids := make([]uuid.UUID, len(os))
-	idx := map[uuid.UUID]int{}
-	for i, o := range os {
-		ids[i] = o.ID
-		idx[o.ID] = i
-		out = append(out, OrderView{OrderNumber: o.OrderNumber, Source: o.Source, Status: o.Status, Note: o.Note,
-			CreatedAt: o.CreatedAt, Items: []OrderItemView{}})
-	}
-	var items []orders.Item
-	if err := s.db.WithContext(ctx).Where("order_id IN ?", ids).Order("created_at, id").Find(&items).Error; err != nil {
-		return nil, fmt.Errorf("list order items: %w", err)
-	}
-	for _, it := range items {
-		i := idx[it.OrderID]
-		out[i].Items = append(out[i].Items, OrderItemView{ID: it.ID, Name: it.Name, PricingType: it.PricingType,
+func toView(o *orders.Order) OrderView {
+	v := OrderView{OrderNumber: o.OrderNumber, Source: o.Source, Status: o.Status, Note: o.Note,
+		CreatedAt: o.CreatedAt, Items: make([]OrderItemView, 0, len(o.Items))}
+	for _, it := range o.Items {
+		v.Items = append(v.Items, OrderItemView{ID: it.ID, Name: it.Name, PricingType: it.PricingType,
 			UnitPrice: it.UnitPrice, Quantity: it.Quantity, LineTotal: it.LineTotal, Note: it.Note, Status: it.Status})
 	}
+	return v
+}
+
+// Orders returns every order of the session, oldest first. Staff names and cancel reasons are not exposed.
+func (s *Service) Orders(ctx context.Context, ss *sessions.Session) ([]OrderView, error) {
+	list, err := s.orders.List(ctx, &authz.Principal{BranchID: ss.BranchID}, ss.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]OrderView, 0, len(list))
+	for i := range list {
+		out = append(out, toView(&list[i]))
+	}
 	return out, nil
+}
+
+func (s *Service) limits(ctx context.Context, ss *sessions.Session) (orders.GuestLimits, error) {
+	var r struct {
+		QRMaxItemQuantity     int
+		QRMaxPendingItems     int
+		QRCancelWindowSeconds int
+	}
+	err := s.db.WithContext(ctx).Table("restaurants").
+		Select("qr_max_item_quantity, qr_max_pending_items, qr_cancel_window_seconds").Where("id = ?", ss.RestaurantID).Take(&r).Error
+	if err != nil {
+		return orders.GuestLimits{}, fmt.Errorf("load order limits: %w", err)
+	}
+	return orders.GuestLimits{MaxItemQuantity: r.QRMaxItemQuantity, MaxPendingItems: r.QRMaxPendingItems,
+		CancelWindow: time.Duration(r.QRCancelWindowSeconds) * time.Second}, nil
+}
+
+// LineInput is one requested dish.
+type LineInput struct {
+	MenuItemID uuid.UUID
+	Quantity   int
+	Note       string
+}
+
+// SubmitOrder places the guests' basket. Repeating the same key returns the first order.
+func (s *Service) SubmitOrder(ctx context.Context, ss *sessions.Session, key uuid.UUID, note string, lines []LineInput, meta audit.Meta) (view *OrderView, replayed bool, err error) {
+	lim, err := s.limits(ctx, ss)
+	if err != nil {
+		return nil, false, err
+	}
+	in := orders.CreateInput{Note: note, Items: make([]orders.ItemInput, len(lines))}
+	for i, l := range lines {
+		in.Items[i] = orders.ItemInput(l)
+	}
+	o, replayed, err := s.orders.CreateAsGuest(ctx, ss, key, in, lim, meta)
+	if err != nil {
+		return nil, false, err
+	}
+	v := toView(o)
+	return &v, replayed, nil
+}
+
+// CancelItem lets a guest undo a pending dish shortly after ordering it.
+func (s *Service) CancelItem(ctx context.Context, ss *sessions.Session, itemID uuid.UUID, meta audit.Meta) (*OrderView, error) {
+	lim, err := s.limits(ctx, ss)
+	if err != nil {
+		return nil, err
+	}
+	o, err := s.orders.CancelItemAsGuest(ctx, ss, itemID, lim.CancelWindow, meta)
+	if err != nil {
+		return nil, err
+	}
+	v := toView(o)
+	return &v, nil
 }
 
 // QRCode is a table's QR payload for staff to print.

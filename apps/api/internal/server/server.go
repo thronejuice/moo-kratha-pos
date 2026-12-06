@@ -67,18 +67,6 @@ func New(d Deps) (*fiber.App, error) {
 	settings.NewHandler(d.Gorm).Register(admin)
 	floor.NewHandler(d.Gorm).Register(admin)
 
-	images, err := imaging.NewStore(d.Config.UploadDir)
-	if err != nil {
-		return nil, err
-	}
-	menuH := menu.NewHandler(d.Gorm, images)
-	menuH.RegisterAdmin(admin)
-	menuH.RegisterPublic(v1)
-	packages.NewHandler(d.Gorm).Register(admin)
-	customerH := customer.NewHandler(d.Gorm, d.Config.JWTSecret)
-	customerH.RegisterAdmin(admin)
-	customerH.RegisterPublic(v1)
-
 	loc, err := time.LoadLocation(d.Config.Timezone)
 	if err != nil {
 		return nil, err
@@ -87,6 +75,18 @@ func New(d Deps) (*fiber.App, error) {
 	sessions.NewHandler(d.Gorm, loc).Register(pos)
 	orders.NewHandler(d.Gorm, loc).Register(pos)
 	payments.NewHandler(d.Gorm, loc).Register(pos)
+
+	images, err := imaging.NewStore(d.Config.UploadDir)
+	if err != nil {
+		return nil, err
+	}
+	menuH := menu.NewHandler(d.Gorm, images)
+	menuH.RegisterAdmin(admin)
+	menuH.RegisterPublic(v1)
+	packages.NewHandler(d.Gorm).Register(admin)
+	customerH := customer.NewHandler(d.Gorm, d.Config.JWTSecret, loc)
+	customerH.RegisterAdmin(admin)
+	customerH.RegisterPublic(v1)
 
 	return app, nil
 }

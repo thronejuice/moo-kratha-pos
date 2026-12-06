@@ -96,6 +96,7 @@ func newFixture(t *testing.T) *fixture {
 			`DELETE FROM audit_logs WHERE restaurant_id = ?`,
 			`DELETE FROM payments WHERE restaurant_id = ?`,
 			`DELETE FROM session_discounts WHERE session_id IN (SELECT id FROM dining_sessions WHERE restaurant_id = ?)`,
+			`DELETE FROM order_requests WHERE dining_session_id IN (SELECT id FROM dining_sessions WHERE restaurant_id = ?)`,
 			`DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE restaurant_id = ?)`,
 			`DELETE FROM orders WHERE restaurant_id = ?`,
 			`DELETE FROM session_table_moves WHERE session_id IN (SELECT id FROM dining_sessions WHERE restaurant_id = ?)`,
@@ -180,6 +181,12 @@ func (f *fixture) upload(t *testing.T, method, path, token, field, filename stri
 
 func (f *fixture) do(t *testing.T, method, path, token string, body any, cookies ...*http.Cookie) response {
 	t.Helper()
+	return f.doWithHeaders(t, method, path, token, nil, body, cookies...)
+}
+
+// doWithHeaders is do with extra request headers; an empty value leaves the header out.
+func (f *fixture) doWithHeaders(t *testing.T, method, path, token string, headers map[string]string, body any, cookies ...*http.Cookie) response {
+	t.Helper()
 	var rd io.Reader
 	switch b := body.(type) {
 	case nil:
@@ -196,6 +203,11 @@ func (f *fixture) do(t *testing.T, method, path, token string, body any, cookies
 	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	for k, v := range headers {
+		if v != "" {
+			req.Header.Set(k, v)
+		}
 	}
 	for _, c := range cookies {
 		req.AddCookie(c)
