@@ -13,6 +13,7 @@ import (
 	"moo-kratha-pos/api/internal/audit"
 	"moo-kratha-pos/api/internal/auth"
 	"moo-kratha-pos/api/internal/config"
+	"moo-kratha-pos/api/internal/customer"
 	"moo-kratha-pos/api/internal/floor"
 	"moo-kratha-pos/api/internal/health"
 	"moo-kratha-pos/api/internal/httpx"
@@ -74,6 +75,9 @@ func New(d Deps) (*fiber.App, error) {
 	menuH.RegisterAdmin(admin)
 	menuH.RegisterPublic(v1)
 	packages.NewHandler(d.Gorm).Register(admin)
+	customerH := customer.NewHandler(d.Gorm, d.Config.JWTSecret)
+	customerH.RegisterAdmin(admin)
+	customerH.RegisterPublic(v1)
 
 	loc, err := time.LoadLocation(d.Config.Timezone)
 	if err != nil {

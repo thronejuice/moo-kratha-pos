@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.8.0
+  version: 0.9.0
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
@@ -20,6 +20,7 @@ tags:
   - name: menu
   - name: packages
   - name: pos
+  - name: customer
 security:
   - bearerAuth: []
 paths:
@@ -1405,12 +1406,113 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /admin/tables/{id}/qr:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getTableQr
+      summary: The table's QR token, created on first use (permission tables.write)
+      description: The QR code encodes `path` appended to the site address. The token is random and can be replaced with the rotate endpoint.
+      tags: [customer]
+      responses:
+        "200":
+          description: The QR payload
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QRCodeResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /admin/tables/{id}/qr/rotate:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: rotateTableQr
+      summary: Replace the table's QR token; printed codes stop working at once (permission tables.write)
+      tags: [customer]
+      responses:
+        "200":
+          description: The new QR payload
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QRCodeResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /customer/resolve:
+    post:
+      operationId: resolveQr
+      summary: Scan a table QR code and get a customer token for its current session
+      description: |
+        No sign-in. Rate limited to 60 requests per minute per IP. QR_NOT_FOUND (404) for an unknown token or a disabled table,
+        NO_ACTIVE_SESSION (409) when the table is not open, SESSION_NOT_ACTIVE (409) while the table is being billed.
+      tags: [customer]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResolveRequest" }
+      responses:
+        "200":
+          description: Customer token and the session view
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResolveResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /customer/session:
+    get:
+      operationId: getCustomerSession
+      summary: Session summary and the server's clock for the countdown
+      tags: [customer]
+      security: [{ customerAuth: [] }]
+      responses:
+        "200":
+          description: The session view
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerSessionResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+  /customer/menu:
+    get:
+      operationId: getCustomerMenu
+      summary: What this session can order
+      description: Active extra items and the included items of the session's package, grouped by category. Empty categories are omitted.
+      tags: [customer]
+      security: [{ customerAuth: [] }]
+      responses:
+        "200":
+          description: Menu categories
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerMenuResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+  /customer/orders:
+    get:
+      operationId: listCustomerOrders
+      summary: Every order of the table, whoever placed it, oldest first
+      tags: [customer]
+      security: [{ customerAuth: [] }]
+      responses:
+        "200":
+          description: Orders
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerOrderListResponse" }
+        "401": { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    customerAuth:
+      type: http
+      scheme: bearer
+      description: Customer token returned by POST /customer/resolve. Bound to one dining session and rejected once it is closed.
   parameters:
     Id:
       name: id
@@ -1427,7 +1529,7 @@ components:
       schema: { type: integer, minimum: 0, default: 0 }
   responses:
     Error:
-      description: Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT, PACKAGE_NOT_FOUND, PACKAGE_NAME_TAKEN, PACKAGE_IN_USE, GUEST_TYPE_NOT_FOUND, GUEST_TYPE_NAME_TAKEN, GUEST_TYPE_IN_USE, HEIGHT_RANGE_OVERLAP, SESSION_NOT_FOUND, SESSION_NOT_OPEN, SESSION_NOT_ACTIVE, TABLE_OCCUPIED, TABLE_DISABLED, TABLE_CLEANING, TABLE_NOT_CLEANING, INVALID_PACKAGE, ORDER_ITEM_NOT_FOUND, SESSION_EXPIRED, SESSION_HAS_ORDERS, ITEM_NOT_IN_PACKAGE, INVALID_TRANSITION, ITEM_ALREADY_CANCELLED, SESSION_HAS_PAYMENTS, SESSION_NOT_PENDING_PAYMENT, ALREADY_PAID, PARTIAL_PAYMENT_NOT_SUPPORTED, INSUFFICIENT_CASH, DISCOUNT_TOO_LARGE, DISCOUNT_NOT_FOUND, PAYMENT_NOT_FOUND, PAYMENT_ALREADY_VOIDED, BALANCE_DUE, SESSION_NOT_CLOSED.
+      description: Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT, PACKAGE_NOT_FOUND, PACKAGE_NAME_TAKEN, PACKAGE_IN_USE, GUEST_TYPE_NOT_FOUND, GUEST_TYPE_NAME_TAKEN, GUEST_TYPE_IN_USE, HEIGHT_RANGE_OVERLAP, SESSION_NOT_FOUND, SESSION_NOT_OPEN, SESSION_NOT_ACTIVE, TABLE_OCCUPIED, TABLE_DISABLED, TABLE_CLEANING, TABLE_NOT_CLEANING, INVALID_PACKAGE, ORDER_ITEM_NOT_FOUND, SESSION_EXPIRED, SESSION_HAS_ORDERS, ITEM_NOT_IN_PACKAGE, INVALID_TRANSITION, ITEM_ALREADY_CANCELLED, SESSION_HAS_PAYMENTS, SESSION_NOT_PENDING_PAYMENT, ALREADY_PAID, PARTIAL_PAYMENT_NOT_SUPPORTED, INSUFFICIENT_CASH, DISCOUNT_TOO_LARGE, DISCOUNT_NOT_FOUND, PAYMENT_NOT_FOUND, PAYMENT_ALREADY_VOIDED, BALANCE_DUE, SESSION_NOT_CLOSED, QR_NOT_FOUND, NO_ACTIVE_SESSION, SESSION_ENDED.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
@@ -2301,3 +2403,99 @@ components:
         ip: { type: string }
         user_agent: { type: string }
         created_at: { type: string, format: date-time }
+    QRCode:
+      type: object
+      required: [table_id, code, token, path]
+      properties:
+        table_id: { type: string, format: uuid }
+        code: { type: string }
+        token: { type: string, pattern: "^[0-9a-f]{32}$" }
+        path: { type: string, description: Web route to encode in the QR code, example "/t/<token>" }
+    QRCodeResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/QRCode" }
+    ResolveRequest:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, maxLength: 64 }
+    CustomerSession:
+      type: object
+      required: [table_code, package_name, guest_total, timer]
+      properties:
+        table_code: { type: string }
+        package_name: { type: string }
+        guest_total: { type: integer }
+        timer: { $ref: "#/components/schemas/Timer" }
+    CustomerSessionResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/CustomerSession" }
+    ResolveResult:
+      type: object
+      required: [token, session]
+      properties:
+        token: { type: string, description: Customer token; send as Authorization Bearer }
+        session: { $ref: "#/components/schemas/CustomerSession" }
+    ResolveResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/ResolveResult" }
+    CustomerMenuItem:
+      type: object
+      required: [id, name, description, pricing_type, price, image_url]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        pricing_type: { type: string, enum: [included, extra] }
+        price: { type: number, description: Always 0 for included items }
+        image_url: { type: [string, "null"] }
+    CustomerMenuCategory:
+      type: object
+      required: [id, name, items]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        items: { type: array, items: { $ref: "#/components/schemas/CustomerMenuItem" } }
+    CustomerMenuResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { type: array, items: { $ref: "#/components/schemas/CustomerMenuCategory" } }
+    CustomerOrderItem:
+      type: object
+      required: [id, name, pricing_type, unit_price, quantity, line_total, note, status]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        pricing_type: { type: string, enum: [included, extra] }
+        unit_price: { type: number }
+        quantity: { type: integer }
+        line_total: { type: number }
+        note: { type: string }
+        status: { type: string, enum: [pending, preparing, served, cancelled] }
+    CustomerOrder:
+      type: object
+      required: [order_number, source, status, note, created_at, items]
+      properties:
+        order_number: { type: string }
+        source: { type: string, enum: [pos, qr] }
+        status: { type: string, enum: [pending, preparing, served, cancelled] }
+        note: { type: string }
+        created_at: { type: string, format: date-time }
+        items: { type: array, items: { $ref: "#/components/schemas/CustomerOrderItem" } }
+    CustomerOrderListResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { type: array, items: { $ref: "#/components/schemas/CustomerOrder" } }
