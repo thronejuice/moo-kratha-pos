@@ -149,7 +149,7 @@ describe("PaymentPanel", () => {
   });
 
   it("closes the table only when nothing is left to pay", async () => {
-    const user = userEvent.setup();
+    permissions = ["payments.read", "payments.write"];
     panel("payment_pending");
     await screen.findByLabelText("รับเงินมา (บาท)");
     expect(screen.queryByRole("button", { name: "ปิดโต๊ะ" })).not.toBeInTheDocument();
