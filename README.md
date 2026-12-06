@@ -112,6 +112,20 @@ docker compose up -d --build      # http://localhost
 | Integration | `DATABASE_URL=... go test -tags=integration ./tests/integration/...` | — |
 | Coverage | `go test ./internal/... -coverpkg=./internal/... -coverprofile=coverage.out` | `pnpm test:coverage` |
 
+## E2E ผ่านเบราว์เซอร์ (Playwright)
+
+ทดสอบ flow จริงทุกหน้า admin ผ่าน nginx → web + api → postgres ด้วย Google Chrome ที่ติดตั้งในเครื่อง (ไม่ต้องโหลดเบราว์เซอร์เพิ่ม):
+login/ล็อกเอาต์, สร้างผู้ใช้, ตั้งค่าร้าน, โซน/โต๊ะ, เมนู + อัปโหลดรูป (รวมไฟล์ปลอม), แพ็กเกจ + ประเภทลูกค้า (ช่วงความสูงทับกัน),
+คำนวณราคา (ค่าบริการ 10% + ปัดเป็นบาท = 965.00), audit log และสิทธิ์ของ cashier
+
+```bash
+apps/e2e/run.sh              # สร้าง stack ชั่วคราว (project mkp-e2e, พอร์ต 8088/55432) → seed → รัน → ลบทิ้ง
+E2E_KEEP=1 apps/e2e/run.sh   # เก็บ stack ไว้ดูต่อที่ http://localhost:8088
+```
+
+ต้องมี Docker, pnpm, Chrome และไฟล์ `.env` (ตั้ง `JWT_SECRET`) รหัสผ่าน owner สุ่มใหม่ทุกครั้งและส่งผ่าน environment เท่านั้น
+ใช้ RAM เพิ่มราว 1 GB ระหว่างรัน จึงยังไม่ได้ใส่ใน Jenkins pipeline
+
 ## Migration
 
 - ใช้ `goose` แบบไฟล์ SQL ใน `apps/api/migrations/` เท่านั้น **ห้ามใช้ GORM AutoMigrate**
