@@ -30,3 +30,10 @@
   after 30 s and 60 s, gives up after 3 attempts, and deletes browsers that answer 404/410. The loop shares
   `TIMER_WORKER_INTERVAL` and runs only when the three `VAPID_*` variables are set
   (keys: `cd apps/api && go run ./cmd/vapid-keys`).
+
+## PWA and HTTPS (part 3)
+- `app/manifest.ts` (no `start_url`, so "Add to Home Screen" keeps the table page), icons, `public/sw.js` (shows the
+  push; a tap focuses the open table page).
+- The guest page offers "รับการแจ้งเตือนเวลา" only when the server has VAPID keys and the browser can do push.
+  iPhone/iPad outside the Home Screen get a hint instead.
+- HTTPS is `docker-compose.https.yml`; certificates go in `infra/nginx/certs/` (not committed).

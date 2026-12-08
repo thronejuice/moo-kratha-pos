@@ -1,4 +1,5 @@
 # Secrets
+infra/nginx/certs/
 .env
 .env.*
 !.env.example
