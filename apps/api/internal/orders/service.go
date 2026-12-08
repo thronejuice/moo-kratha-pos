@@ -156,15 +156,22 @@ func (s *Service) order(ctx context.Context, tx *gorm.DB, id uuid.UUID) (*Order,
 
 // Create places an order for an active session. Included items must be part of the session's package.
 // After the session has expired only users with orders.cancel (managers) may still order.
-func (s *Service) Create(ctx context.Context, p *authz.Principal, sid uuid.UUID, in CreateInput, meta audit.Meta) (*Order, error) {
+func (s *Service) Create(ctx context.Context, p *authz.Principal, sid uuid.UUID, key *uuid.UUID, in CreateInput, meta audit.Meta) (order *Order, replayed bool, err error) {
 	if err := validateLines(in); err != nil {
-		return nil, err
+		return nil, false, err
 	}
+	hash := requestHash(in)
 	var out *Order
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		ss, err := s.session(ctx, tx, p, sid, true)
 		if err != nil {
 			return err
+		}
+		if key != nil {
+			if out, err = s.replay(ctx, tx, ss.ID, *key, hash); err != nil || out != nil {
+				replayed = out != nil
+				return err
+			}
 		}
 		if ss.Status != sessions.StatusActive {
 			return httpx.NewError(fiber.StatusConflict, "SESSION_NOT_ACTIVE", "Orders can only be placed while the session is active")
@@ -176,12 +183,17 @@ func (s *Service) Create(ctx context.Context, p *authz.Principal, sid uuid.UUID,
 		if out, err = s.place(ctx, tx, ss, in, "pos", &p.UserID, now); err != nil {
 			return err
 		}
+		if key != nil {
+			if err := remember(ctx, tx, ss.ID, *key, hash, out.ID); err != nil {
+				return err
+			}
+		}
 		return audit.Record(ctx, tx, entry(p, "order.create", "order", out.ID, nil, out, meta))
 	})
 	if err != nil {
-		return nil, wrap(err, "create order")
+		return nil, false, wrap(err, "create order")
 	}
-	return out, nil
+	return out, replayed, nil
 }
 
 func validateLines(in CreateInput) error {

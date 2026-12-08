@@ -1,5 +1,6 @@
 "use client";
 
+import { newKey } from "@/lib/utils";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -196,8 +197,7 @@ export function CustomerPage() {
 
   async function submit() {
     const sig = cartSignature(cart, note);
-    if (attempt.current?.signature !== sig)
-      attempt.current = { key: crypto.randomUUID(), signature: sig };
+    if (attempt.current?.signature !== sig) attempt.current = { key: newKey(), signature: sig };
     setBusy(true);
     setFormError(null);
     const { data, error, response } = await customerApi

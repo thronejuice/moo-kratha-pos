@@ -215,7 +215,7 @@ describe("OrderForm", () => {
     await user.click(screen.getByRole("button", { name: "เพิ่ม หมูสไลซ์" }));
     await user.click(screen.getByRole("button", { name: "ส่งออเดอร์" }));
     expect(post).toHaveBeenCalledWith("/pos/sessions/{id}/orders", {
-      params: { path: { id: "s1" } },
+      params: { path: { id: "s1" }, header: { "Idempotency-Key": expect.any(String) } },
       body: {
         note: undefined,
         items: [
@@ -224,6 +224,26 @@ describe("OrderForm", () => {
         ],
       },
     });
+  });
+
+  it("sends the same key again after a lost answer", async () => {
+    post.mockReset();
+    post.mockRejectedValueOnce(new Error("offline"));
+    post.mockResolvedValue({ data: { success: true } } as never);
+    const user = userEvent.setup();
+    form();
+    await user.click(await screen.findByRole("button", { name: "เพิ่ม เบียร์" }));
+    await user.click(screen.getByRole("button", { name: "ส่งออเดอร์" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("ระบบจะไม่สั่งซ้ำ");
+    await user.click(screen.getByRole("button", { name: "ส่งออเดอร์" }));
+    const keys = post.mock.calls.map(
+      (c) =>
+        (c as unknown as [string, { params: { header: Record<string, string> } }])[1].params.header[
+          "Idempotency-Key"
+        ],
+    );
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBe(keys[1]);
   });
 
   it("keeps the send button disabled until something is chosen", async () => {

@@ -1,13 +1,17 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/gofiber/fiber/v3"
 
 	"moo-kratha-pos/api/internal/config"
 	"moo-kratha-pos/api/internal/httpx"
@@ -63,5 +67,20 @@ func TestUnknownRouteUsesErrorEnvelope(t *testing.T) {
 	status, env := call(t, fakeDB{}, "/api/v1/nope")
 	if status != 404 || env.Success || env.Error == nil || env.Error.Code != "NOT_FOUND" {
 		t.Fatalf("got %d %+v", status, env)
+	}
+}
+
+func TestRequestLogRecordsTheStatusOfFailedRequests(t *testing.T) {
+	var out bytes.Buffer
+	app := fiber.New(fiber.Config{ErrorHandler: httpx.ErrorHandler})
+	app.Use(requestLogger(slog.New(slog.NewTextHandler(&out, nil))))
+	app.Get("/no", func(fiber.Ctx) error { return httpx.NewError(fiber.StatusForbidden, "FORBIDDEN", "no") })
+	res, err := app.Test(httptest.NewRequest("GET", "/no", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != 403 || !strings.Contains(out.String(), "status=403") {
+		t.Fatalf("response %d, log %q", res.StatusCode, out.String())
 	}
 }

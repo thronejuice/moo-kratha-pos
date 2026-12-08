@@ -135,7 +135,12 @@ func New(d Deps) (*fiber.App, error) {
 func requestLogger(log *slog.Logger) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		start := time.Now()
-		err := c.Next()
+		// Write the error response before logging, or a failed request is logged as 200.
+		if err := c.Next(); err != nil {
+			if err := c.App().ErrorHandler(c, err); err != nil {
+				return err
+			}
+		}
 		log.Info("request",
 			"method", c.Method(),
 			"path", c.Path(),
@@ -143,6 +148,6 @@ func requestLogger(log *slog.Logger) fiber.Handler {
 			"duration_ms", time.Since(start).Milliseconds(),
 			"request_id", requestid.FromContext(c),
 		)
-		return err
+		return nil
 	}
 }

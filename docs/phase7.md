@@ -37,3 +37,64 @@
   change a date or reload the page.
 - `/admin/audit` shows who did each action and filters by day; selecting a name shows that person's records.
   The audit API returns `actor_name`, so a manager does not need `users.read` for this.
+
+## Part 3: security, load and backup
+
+### Security check (2026-12-09)
+
+`govulncheck ./...` and `pnpm audit` reported no known vulnerabilities. This was a code review against the
+plan's 20 requirements, not a penetration test.
+
+Fixed in this part:
+
+| Finding | Fix |
+|---|---|
+| A staff order sent twice (lost answer, second tap) was placed twice | `POST /pos/sessions/{id}/orders` takes an optional `Idempotency-Key`; the order screen sends one |
+| Guest order and push subscription had no request rate limit | 20 a minute per table session (per IP would block the whole shop) |
+| The table token in `/t/<token>` was written to the nginx access log and could leave in a `Referer` header | Access log off for `/t/`, `Referrer-Policy: no-referrer` |
+| No `X-Content-Type-Options` or `X-Frame-Options` | Added in nginx |
+| Failed requests were logged with status 200 | The request log now records the status sent |
+| `crypto.randomUUID` does not exist on plain-HTTP pages, so guests could not order there | Key made with `getRandomValues` |
+
+Accepted as they are:
+
+- QR tokens are stored readable, so a table sign can be printed again. They can be rotated.
+- A repeated payment is refused by the balance check under a row lock, without an idempotency key.
+- HTTPS is optional in the stack as shipped, and there is no HSTS header. Both belong to the production setup
+  (part 4). Until then do not expose the system to the internet.
+
+### Load test
+
+```bash
+infra/load/run.sh
+```
+
+30 open tables, 120 guests arriving over 3 minutes and polling every 5 s, one kitchen screen and two staff
+screens, on a throwaway stack. Pass marks: p95 under 500 ms, under 1 % failed requests.
+
+Result on the development PC, 2026-12-09: 7,580 requests, p95 10.7 ms, slowest 186 ms, none failed. Not
+measured: WebSocket connections, reports over months of data, the shop's own hardware and Wi-Fi.
+
+### Backup and restore
+
+```bash
+infra/backup/backup.sh                          # to backups/<time>/, removes folders older than 14 days
+```
+
+```bash
+infra/backup/restore.sh backups/<time>          # replaces all current data; asks first
+```
+
+```bash
+infra/backup/test-restore.sh                    # proves the round trip on a throwaway stack
+```
+
+Daily at 04:15, after the business day ends (`crontab -e`, with the real path):
+
+```
+15 4 * * * cd /path/to/moo-kratha-pos && infra/backup/backup.sh >> backups/backup.log 2>&1
+```
+
+The backup does not include `.env`; keep a copy apart from it. Backups on the same disk do not survive a disk
+failure: copy them to another machine or a USB drive, and protect them, because they hold customer data and
+password hashes.

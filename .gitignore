@@ -23,3 +23,6 @@ apps/api/bin/
 .DS_Store
 .idea/
 .vscode/
+
+# Database and upload backups (contain customer data and password hashes)
+backups/

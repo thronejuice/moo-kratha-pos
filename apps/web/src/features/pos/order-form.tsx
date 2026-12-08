@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api-client";
 import { errorMessage } from "@/lib/api-errors";
 import type { components } from "@/lib/api/schema";
+import { newKey } from "@/lib/utils";
 
 import { baht } from "./order-panel";
 
@@ -33,6 +34,8 @@ export function OrderForm({
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // One key per basket, so sending again after a lost answer cannot order twice.
+  const attempt = useRef<{ key: string; basket: string } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -71,14 +74,20 @@ export function OrderForm({
     if (chosen.length === 0) return setError("กรุณาเลือกรายการอย่างน้อย 1 อย่าง");
     setError(null);
     setBusy(true);
-    const res = await api.POST("/pos/sessions/{id}/orders", {
-      params: { path: { id: sessionId } },
-      body: {
-        note: note.trim() || undefined,
-        items: chosen.map(([menu_item_id, quantity]) => ({ menu_item_id, quantity })),
-      },
-    });
+    const body = {
+      note: note.trim() || undefined,
+      items: chosen.map(([menu_item_id, quantity]) => ({ menu_item_id, quantity })),
+    };
+    const basket = JSON.stringify(body);
+    if (attempt.current?.basket !== basket) attempt.current = { key: newKey(), basket };
+    const res = await api
+      .POST("/pos/sessions/{id}/orders", {
+        params: { path: { id: sessionId }, header: { "Idempotency-Key": attempt.current.key } },
+        body,
+      })
+      .catch(() => null);
     setBusy(false);
+    if (!res) return setError("ส่งไม่สำเร็จ เครือข่ายขัดข้อง กดส่งอีกครั้งได้ ระบบจะไม่สั่งซ้ำ");
     if (res.error) return setError(errorMessage(res.error));
     onDone();
   }

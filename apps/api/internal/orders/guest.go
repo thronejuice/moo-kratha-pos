@@ -55,6 +55,36 @@ func requestHash(in CreateInput) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// replay returns the order already made with this key in the session, or nil when the key is new. Call it after
+// locking the session, so two submits with one key are serialised and the second sees the first.
+func (s *Service) replay(ctx context.Context, tx *gorm.DB, sid, key uuid.UUID, hash string) (*Order, error) {
+	var prev struct {
+		RequestHash string
+		OrderID     uuid.UUID
+	}
+	err := tx.WithContext(ctx).Table("order_requests").Select("request_hash, order_id").
+		Where("dining_session_id = ? AND idempotency_key = ?", sid, key).Take(&prev).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find idempotency key: %w", err)
+	}
+	if prev.RequestHash != hash {
+		return nil, httpx.NewError(fiber.StatusUnprocessableEntity, "IDEMPOTENCY_KEY_REUSED", "This request key was already used for a different order")
+	}
+	return s.order(ctx, tx, prev.OrderID)
+}
+
+func remember(ctx context.Context, tx *gorm.DB, sid, key uuid.UUID, hash string, orderID uuid.UUID) error {
+	err := tx.WithContext(ctx).Exec(`INSERT INTO order_requests (dining_session_id, idempotency_key, request_hash, order_id) VALUES (?, ?, ?, ?)`,
+		sid, key, hash, orderID).Error
+	if err != nil {
+		return fmt.Errorf("store idempotency key: %w", err)
+	}
+	return nil
+}
+
 // CreateAsGuest places an order on behalf of a table's guests. key makes the submit idempotent: repeating it for
 // the same session returns the first order (replayed = true) and creates nothing. Guests cannot order after the
 // session has run out of time; a manager has to do that.
@@ -74,25 +104,9 @@ func (s *Service) CreateAsGuest(ctx context.Context, ss *sessions.Session, key u
 		if err != nil {
 			return err
 		}
-		// Looked up after the session lock, so two submits with one key are serialised and the second sees the first.
-		var prev struct {
-			RequestHash string
-			OrderID     uuid.UUID
-		}
-		err = tx.WithContext(ctx).Table("order_requests").Select("request_hash, order_id").
-			Where("dining_session_id = ? AND idempotency_key = ?", locked.ID, key).Take(&prev).Error
-		switch {
-		case err == nil:
-			if prev.RequestHash != hash {
-				return httpx.NewError(fiber.StatusUnprocessableEntity, "IDEMPOTENCY_KEY_REUSED", "This request key was already used for a different order")
-			}
-			if order, err = s.order(ctx, tx, prev.OrderID); err != nil {
-				return err
-			}
-			replayed = true
-			return nil
-		case !errors.Is(err, gorm.ErrRecordNotFound):
-			return fmt.Errorf("find idempotency key: %w", err)
+		if order, err = s.replay(ctx, tx, locked.ID, key, hash); err != nil || order != nil {
+			replayed = order != nil
+			return err
 		}
 		if locked.Status != sessions.StatusActive {
 			return httpx.NewError(fiber.StatusConflict, "SESSION_NOT_ACTIVE", "Ordering is closed for this table; please ask the staff")
@@ -116,10 +130,8 @@ func (s *Service) CreateAsGuest(ctx context.Context, ss *sessions.Session, key u
 		if err := raiseOrderEvent(ctx, tx, locked, order); err != nil {
 			return err
 		}
-		err = tx.WithContext(ctx).Exec(`INSERT INTO order_requests (dining_session_id, idempotency_key, request_hash, order_id) VALUES (?, ?, ?, ?)`,
-			locked.ID, key, hash, order.ID).Error
-		if err != nil {
-			return fmt.Errorf("store idempotency key: %w", err)
+		if err := remember(ctx, tx, locked.ID, key, hash, order.ID); err != nil {
+			return err
 		}
 		return audit.Record(ctx, tx, guestEntry(locked, "order.create", "order", order.ID, nil, order, meta))
 	})
