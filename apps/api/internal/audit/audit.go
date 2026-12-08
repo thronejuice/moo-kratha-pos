@@ -21,6 +21,7 @@ type Log struct {
 	RestaurantID uuid.UUID       `gorm:"type:uuid" json:"restaurant_id"`
 	BranchID     *uuid.UUID      `gorm:"type:uuid" json:"branch_id,omitempty"`
 	ActorUserID  *uuid.UUID      `gorm:"type:uuid" json:"actor_user_id,omitempty"`
+	ActorName    string          `gorm:"->" json:"actor_name"` // read only, filled by List
 	Action       string          `json:"action"`
 	EntityType   string          `json:"entity_type"`
 	EntityID     *string         `json:"entity_id,omitempty"`
@@ -139,6 +140,8 @@ func List(ctx context.Context, db *gorm.DB, restaurantID uuid.UUID, f Filter) ([
 		return nil, 0, fmt.Errorf("count audit logs: %w", err)
 	}
 	var logs []Log
+	// The name comes with the record so that reviewers without users.read can still tell who did what.
+	q = q.Select("audit_logs.*, COALESCE((SELECT display_name FROM users WHERE users.id = audit_logs.actor_user_id), '') AS actor_name")
 	if err := q.Order("created_at DESC, id DESC").Limit(f.Limit).Offset(f.Offset).Find(&logs).Error; err != nil {
 		return nil, 0, fmt.Errorf("list audit logs: %w", err)
 	}

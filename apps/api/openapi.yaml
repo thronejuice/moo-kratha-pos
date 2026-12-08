@@ -2806,6 +2806,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         actor_user_id: { type: string, format: uuid }
+        actor_name: { type: string, description: Display name of the actor; empty for guests and the system }
         action: { type: string, examples: [user.create, auth.login.failed] }
         entity_type: { type: string }
         entity_id: { type: string }
