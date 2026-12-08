@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/features/auth/auth-provider";
 import { NativeSelect } from "@/features/users/native-select";
+import { staffTicket, useLive } from "@/lib/live";
 import { api } from "@/lib/api-client";
 import { errorMessage } from "@/lib/api-errors";
 import type { components } from "@/lib/api/schema";
@@ -71,16 +72,18 @@ export function SessionDialog({
     setNow(Date.now());
   }, [sessionId]);
 
+  const pollMs = useLive(staffTicket, load);
+
   useEffect(() => {
     const first = setTimeout(() => void load(), 0);
-    const poll = setInterval(() => void load(), 5000);
+    const poll = setInterval(() => void load(), pollMs);
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => {
       clearTimeout(first);
       clearInterval(poll);
       clearInterval(tick);
     };
-  }, [load]);
+  }, [load, pollMs]);
 
   async function run(
     call: () => Promise<{ error?: unknown; data?: { data: DiningSession } | undefined }>,

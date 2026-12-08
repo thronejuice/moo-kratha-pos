@@ -31,7 +31,10 @@ reconnect and snapshot, (4) e2e.
 
 ## Realtime
 
-Part 2 (API) is built; part 3 moves the web screens onto it.
+Parts 2 (API) and 3 (web) are built. The POS board, the table dialog, its order list and the guest page share one
+socket per tab (`apps/web/src/lib/live.ts`): any message reloads from the API, reconnects back off from 1 s to 30 s,
+and polling drops from 5 s to 30 s while connected. The web does not send `last_id` yet: no screen lists
+notifications until Phase 5, and the reload already restores the state.
 
 - WebSocket (`gofiber/contrib/v3/websocket`) at `GET /api/v1/ws?ticket=...&last_id=N`. A client first gets a
   single-use ticket (30 s, in memory) with its normal credentials (`POST /pos/ws-ticket` with a staff Bearer,

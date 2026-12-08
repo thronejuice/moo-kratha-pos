@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { staffTicket, useLive } from "@/lib/live";
 import { api } from "@/lib/api-client";
 import { errorMessage } from "@/lib/api-errors";
 import type { components } from "@/lib/api/schema";
@@ -59,14 +60,16 @@ export function OrderPanel({
     setBill(b.data.data);
   }, [sessionId]);
 
+  const pollMs = useLive(staffTicket, load);
+
   useEffect(() => {
     const t = setTimeout(() => void load(), 0);
-    const poll = setInterval(() => void load(), 5000);
+    const poll = setInterval(() => void load(), pollMs);
     return () => {
       clearTimeout(t);
       clearInterval(poll);
     };
-  }, [load, refreshKey]);
+  }, [load, refreshKey, pollMs]);
 
   async function advance(item: OrderItem) {
     const next = item.status === "pending" ? "preparing" : "served";
