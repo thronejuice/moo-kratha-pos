@@ -48,11 +48,13 @@ func (h *Handler) RegisterPublic(r fiber.Router) {
 
 type categoryCreateRequest struct {
 	Name      string `json:"name" validate:"required,max=100"`
+	Station   string `json:"station" validate:"max=30"`
 	SortOrder int    `json:"sort_order" validate:"gte=0,lte=100000"`
 }
 
 type categoryUpdateRequest struct {
 	Name      *string `json:"name" validate:"omitempty,min=1,max=100"`
+	Station   *string `json:"station" validate:"omitempty,max=30"`
 	SortOrder *int    `json:"sort_order" validate:"omitempty,gte=0,lte=100000"`
 	IsActive  *bool   `json:"is_active"`
 }

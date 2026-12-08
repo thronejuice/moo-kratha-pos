@@ -896,8 +896,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Move an item to preparing or served (permission orders.write)
-         * @description Only pending -> preparing -> served is allowed (INVALID_TRANSITION).
+         * Move an item to preparing, ready or served (permission orders.write)
+         * @description pending -> preparing -> ready -> served; ready may be skipped. Anything else is INVALID_TRANSITION.
          */
         patch: operations["setOrderItemStatus"];
         trace?: never;
@@ -1329,10 +1329,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pos/kitchen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The branch's open orders and today's served ones (permission orders.read)
+         * @description Orders of open sessions with something pending, preparing or ready, oldest first, without prices. A dish
+         *     cancelled after it was started stays for 2 minutes. served lists up to 30 orders finished today.
+         */
+        get: operations["getKitchenBoard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        KitchenItem: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            quantity: number;
+            note: string;
+            /** @enum {string} */
+            status: "pending" | "preparing" | "ready" | "served" | "cancelled";
+            /** @description Empty means every station */
+            station: string;
+        };
+        KitchenOrder: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            session_id: string;
+            order_number: string;
+            table_code: string;
+            /** @enum {string} */
+            source: "pos" | "qr";
+            /** @enum {string} */
+            status: "pending" | "preparing" | "ready" | "served" | "cancelled";
+            note: string;
+            /** Format: date-time */
+            created_at: string;
+            items: components["schemas"]["KitchenItem"][];
+        };
+        KitchenBoardResponse: {
+            /** @constant */
+            success: true;
+            data: {
+                /** Format: date-time */
+                server_time: string;
+                orders: components["schemas"]["KitchenOrder"][];
+                served: components["schemas"]["KitchenOrder"][];
+            };
+        };
         WsTicketResponse: {
             /** @constant */
             success: true;
@@ -1507,6 +1565,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            station: string;
             sort_order: number;
             is_active: boolean;
             /** Format: date-time */
@@ -1526,11 +1585,13 @@ export interface components {
         };
         CreateMenuCategoryRequest: {
             name: string;
+            station?: string;
             /** @default 0 */
             sort_order: number;
         };
         UpdateMenuCategoryRequest: {
             name?: string;
+            station?: string;
             sort_order?: number;
             is_active?: boolean;
         };
@@ -1804,7 +1865,7 @@ export interface components {
             line_total: number;
             note: string;
             /** @enum {string} */
-            status: "pending" | "preparing" | "served" | "cancelled";
+            status: "pending" | "preparing" | "ready" | "served" | "cancelled";
             cancel_reason: string | null;
             /** Format: uuid */
             cancelled_by: string | null;
@@ -1826,7 +1887,7 @@ export interface components {
              * @description Derived from the items that are not cancelled
              * @enum {string}
              */
-            status: "pending" | "preparing" | "served" | "cancelled";
+            status: "pending" | "preparing" | "ready" | "served" | "cancelled";
             note: string;
             /** Format: uuid */
             created_by: string | null;
@@ -1876,7 +1937,7 @@ export interface components {
         };
         ItemStatusRequest: {
             /** @enum {string} */
-            status: "preparing" | "served";
+            status: "preparing" | "ready" | "served";
         };
         CancelItemRequest: {
             reason?: string;
@@ -2272,14 +2333,14 @@ export interface components {
             line_total: number;
             note: string;
             /** @enum {string} */
-            status: "pending" | "preparing" | "served" | "cancelled";
+            status: "pending" | "preparing" | "ready" | "served" | "cancelled";
         };
         CustomerOrder: {
             order_number: string;
             /** @enum {string} */
             source: "pos" | "qr";
             /** @enum {string} */
-            status: "pending" | "preparing" | "served" | "cancelled";
+            status: "pending" | "preparing" | "ready" | "served" | "cancelled";
             note: string;
             /** Format: date-time */
             created_at: string;
@@ -4659,6 +4720,28 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    getKitchenBoard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The board */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KitchenBoardResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
 }

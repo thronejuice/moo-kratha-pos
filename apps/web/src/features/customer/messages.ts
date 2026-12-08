@@ -29,6 +29,7 @@ export function customerError(error: unknown): string {
 export const ITEM_STATUS_LABELS = {
   pending: "รอทำ",
   preparing: "กำลังทำ",
+  ready: "พร้อมเสิร์ฟ",
   served: "เสิร์ฟแล้ว",
   cancelled: "ยกเลิก",
 } as const;
