@@ -399,3 +399,26 @@ func TestWSDropsASilentClient(t *testing.T) {
 		t.Fatalf("hub still holds %d connections", n)
 	}
 }
+
+// The path carries an item id, not the session: the guests must still hear about it.
+func TestWSItemStatusReachesTheGuest(t *testing.T) {
+	c := newCustomerFixture(t)
+	addr := c.f.listen(t)
+	tok := c.mustResolve(t).Token
+	order := c.mustPlace(t, line(c.pf.water, 1))
+	r := c.f.do(t, "POST", "/customer/ws-ticket", tok, nil)
+	guest, _, err := dialWS(t, addr, decode[struct {
+		Ticket string `json:"ticket"`
+	}](t, r).Ticket, "")
+	must(t, err)
+	if guest.next(t).Type != "hello" {
+		t.Fatal("no hello")
+	}
+	r = c.f.do(t, "PATCH", "/pos/order-items/"+order.Items[0].ID+"/status", c.admin.token, map[string]any{"status": "preparing"})
+	if r.status != 200 {
+		t.Fatalf("status: %d %s", r.status, r.raw)
+	}
+	if m := guest.next(t); m.Type != "signal" || m.SessionID != c.sess.ID {
+		t.Fatalf("guest got %+v", m)
+	}
+}

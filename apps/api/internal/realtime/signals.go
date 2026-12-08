@@ -46,12 +46,13 @@ func sessionOf(c fiber.Ctx, db *gorm.DB, branchID uuid.UUID) *uuid.UUID {
 	case strings.Contains(path, "/sessions/"):
 		return &id
 	case strings.Contains(path, "/order-items/"):
+		// Row().Scan, not gorm's Scan: gorm reads a uuid.UUID destination as a byte array.
 		err = db.WithContext(c.Context()).Raw(`
 			SELECT o.dining_session_id FROM order_items i JOIN orders o ON o.id = i.order_id
-			WHERE i.id = ? AND o.branch_id = ?`, id, branchID).Scan(&sid).Error
+			WHERE i.id = ? AND o.branch_id = ?`, id, branchID).Row().Scan(&sid)
 	case strings.Contains(path, "/payments/"):
 		err = db.WithContext(c.Context()).Raw(
-			`SELECT dining_session_id FROM payments WHERE id = ? AND branch_id = ?`, id, branchID).Scan(&sid).Error
+			`SELECT dining_session_id FROM payments WHERE id = ? AND branch_id = ?`, id, branchID).Row().Scan(&sid)
 	default:
 		return nil
 	}
