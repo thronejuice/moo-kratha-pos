@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { expect, type Page, test } from "@playwright/test";
 
 import {
@@ -251,4 +253,40 @@ test("a cancelled session frees the table at once", async () => {
   await dialog.getByLabel("เหตุผลที่ยกเลิก").fill("เปิดผิดโต๊ะ");
   await dialog.getByRole("button", { name: "ยืนยันยกเลิกโต๊ะ" }).click();
   await expect(card(page, T2, "ว่าง")).toBeVisible();
+});
+
+test("the owner sees that sale in the reports and who did what in the audit log", async () => {
+  // Only the table closed above counts; the cancelled one does not.
+  await openFromNav(page, "รายงาน", "รายงาน");
+  const sales = page.getByRole("region", { name: "ยอดขายรายวัน" });
+  await expect(sales.getByRole("row", { name: /^รวม/ })).toContainText(
+    "655.20",
+  );
+  await expect(sales.getByRole("row", { name: /^รวม/ })).toContainText("72.80");
+
+  const menu = page.getByRole("region", { name: "เมนูที่สั่ง" });
+  await expect(
+    menu.getByRole("row", { name: new RegExp(EXTRA) }),
+  ).toContainText("130.00");
+  const tables = page.getByRole("region", { name: "การใช้โต๊ะและระยะเวลานั่ง" });
+  await expect(tables.getByRole("row", { name: new RegExp(T1) })).toBeVisible();
+  await expect(tables.getByText(T2)).toHaveCount(0);
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "ดาวน์โหลด CSV ยอดขายรายวัน" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(
+    /^sales_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.csv$/,
+  );
+  expect(await readFile(await file.path(), "utf8")).toContain("655.2");
+
+  await openFromNav(page, "บันทึกการใช้งาน", "บันทึกการใช้งาน");
+  await page.getByLabel("กรองตามการกระทำ").fill("session.cancel");
+  await page.getByRole("button", { name: "E2E Owner" }).first().click();
+  await expect(
+    page.getByRole("button", { name: /ผู้ใช้: E2E Owner/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("cell", { name: "session.cancel", exact: true }),
+  ).toBeVisible();
 });

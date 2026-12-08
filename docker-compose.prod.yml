@@ -1,0 +1,25 @@
+# Production settings on top of docker-compose.yml: HTTPS only and bounded logs (see docs/deploy.md).
+# Set in .env so every command, backup and restore uses it:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  nginx:
+    logging: *logging
+    ports:
+      - "443:443"
+    volumes:
+      - ./infra/nginx/prod.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./infra/nginx/certs:/etc/nginx/certs:ro
+  web:
+    logging: *logging
+  api:
+    logging: *logging
+  migrate:
+    logging: *logging
+  postgres:
+    logging: *logging
