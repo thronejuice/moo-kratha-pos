@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	webpush "github.com/SherClockHolmes/webpush-go"
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -25,6 +26,7 @@ import (
 	"moo-kratha-pos/api/internal/database"
 	"moo-kratha-pos/api/internal/id"
 	"moo-kratha-pos/api/internal/passwords"
+	"moo-kratha-pos/api/internal/push"
 	"moo-kratha-pos/api/internal/realtime"
 	"moo-kratha-pos/api/internal/server"
 	"moo-kratha-pos/api/internal/users"
@@ -62,6 +64,7 @@ type fixture struct {
 	db           *gorm.DB
 	app          *fiber.App
 	hub          *realtime.Hub
+	push         *push.Service
 	restaurantID uuid.UUID
 	branchID     uuid.UUID
 	roles        map[string]uuid.UUID
@@ -76,8 +79,13 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{db: conn.Gorm, restaurantID: id.New(), branchID: id.New(), roles: map[string]uuid.UUID{}}
 	// Short heartbeat so tests can watch it work.
 	f.hub = realtime.New(realtime.Options{PingInterval: time.Second, IdleTimeout: 5 * time.Second, MaxPerUser: 3})
+	private, public, err := webpush.GenerateVAPIDKeys()
+	must(t, err)
+	f.push = push.New(conn.Gorm, push.Keys{Public: public, Private: private, Subject: "mailto:test@example.com"},
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	f.app, err = server.New(server.Deps{
 		Hub:    f.hub,
+		Push:   f.push,
 		Pinger: conn, Gorm: conn.Gorm,
 		Config: config.Config{
 			JWTSecret: "integration-test-secret-0123456789abcdef", AccessTTL: 15 * time.Minute, RefreshTTL: 7 * 24 * time.Hour,
@@ -101,7 +109,8 @@ func newFixture(t *testing.T) *fixture {
 			`DELETE FROM audit_logs WHERE restaurant_id = ?`,
 			`DELETE FROM payments WHERE restaurant_id = ?`,
 			`DELETE FROM session_discounts WHERE session_id IN (SELECT id FROM dining_sessions WHERE restaurant_id = ?)`,
-			`DELETE FROM notification_events WHERE restaurant_id = ?`,
+			`DELETE FROM push_subscriptions WHERE restaurant_id = ?`,
+			`DELETE FROM notification_events WHERE restaurant_id = ?`, // deliveries cascade
 			`DELETE FROM session_timer_jobs WHERE restaurant_id = ?`,
 			`DELETE FROM order_requests WHERE dining_session_id IN (SELECT id FROM dining_sessions WHERE restaurant_id = ?)`,
 			`DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE restaurant_id = ?)`,

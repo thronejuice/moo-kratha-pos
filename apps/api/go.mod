@@ -3,6 +3,7 @@ module moo-kratha-pos/api
 go 1.27.4
 
 require (
+	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/fasthttp/websocket v1.5.12
 	github.com/go-playground/validator/v10 v10.30.6
 	github.com/gofiber/contrib/v3/websocket v1.3.2

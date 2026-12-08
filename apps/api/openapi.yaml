@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.12.0
+  version: 0.13.0
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
@@ -1638,6 +1638,58 @@ paths:
       responses:
         "101": { description: Switching protocols }
         "401": { $ref: "#/components/responses/Error" }
+  /customer/push:
+    get:
+      operationId: getCustomerPush
+      summary: Whether Web Push is available, and the key to subscribe with
+      tags: [customer]
+      security: [{ customerAuth: [] }]
+      responses:
+        "200":
+          description: Push settings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: object
+                    required: [enabled, public_key]
+                    properties:
+                      enabled: { type: boolean }
+                      public_key: { type: string }
+        "401": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: subscribeCustomerPush
+      summary: Send this browser the table's time warnings
+      description: |
+        The body is PushSubscription.toJSON(). Only the endpoints of browser push services are accepted. At most 20
+        browsers per dining session; PUSH_NOT_ENABLED (404) when the server has no VAPID keys.
+      tags: [customer]
+      security: [{ customerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, keys]
+              properties:
+                endpoint: { type: string, format: uri, maxLength: 1000 }
+                keys:
+                  type: object
+                  required: [p256dh, auth]
+                  properties:
+                    p256dh: { type: string }
+                    auth: { type: string }
+      responses:
+        "204": { description: Subscribed }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     bearerAuth:
