@@ -1350,6 +1350,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daily sales and payment summary (permission reports.read)
+         * @description Covers completed sessions of the signed-in branch. A business day runs 04:00 to 04:00; at most 92 days.
+         */
+        get: operations["getSalesReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/menu-performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dishes ordered, most ordered first (permission reports.read)
+         * @description Covers completed sessions of the signed-in branch. A business day runs 04:00 to 04:00; at most 92 days.
+         */
+        get: operations["getMenuReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/table-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Table use and session duration (permission reports.read)
+         * @description Covers completed sessions of the signed-in branch. A business day runs 04:00 to 04:00; at most 92 days.
+         */
+        get: operations["getTableUsageReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2159,6 +2219,72 @@ export interface components {
             success: false;
             error: components["schemas"]["ApiError"];
         };
+        SalesRow: {
+            /** Format: date */
+            date?: string;
+            bills: number;
+            guests: number;
+            subtotal: number;
+            discount: number;
+            service_charge: number;
+            rounding: number;
+            total: number;
+            cash: number;
+            transfer: number;
+        };
+        VoidRow: {
+            /** Format: date-time */
+            voided_at: string;
+            table_code: string;
+            /** @enum {string} */
+            method: "cash" | "transfer";
+            amount: number;
+            reason: string;
+            voided_by: string;
+        };
+        SalesReport: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            days: components["schemas"]["SalesRow"][];
+            totals: components["schemas"]["SalesRow"];
+            voids: components["schemas"]["VoidRow"][];
+        };
+        MenuRow: {
+            /** Format: uuid */
+            menu_item_id: string;
+            name: string;
+            /** @enum {string} */
+            pricing_type: "included" | "extra";
+            quantity: number;
+            revenue: number;
+        };
+        MenuReport: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            items: components["schemas"]["MenuRow"][];
+        };
+        UsageRow: {
+            table_code?: string;
+            sessions: number;
+            guests: number;
+            avg_minutes: number;
+            min_minutes: number;
+            max_minutes: number;
+            overtime: number;
+            extended: number;
+        };
+        TableUsageReport: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            tables: components["schemas"]["UsageRow"][];
+            totals: components["schemas"]["UsageRow"];
+        };
         Page: {
             /** Format: int64 */
             total: number;
@@ -2745,6 +2871,10 @@ export interface operations {
                 entity_type?: string;
                 action?: string;
                 actor_user_id?: string;
+                /** @description First calendar day in the restaurant time zone */
+                from?: string;
+                /** @description Last calendar day */
+                to?: string;
                 limit?: components["parameters"]["Limit"];
                 offset?: components["parameters"]["Offset"];
             };
@@ -4742,6 +4872,90 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    getSalesReport: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["SalesReport"];
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+        };
+    };
+    getMenuReport: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["MenuReport"];
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+        };
+    };
+    getTableUsageReport: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["TableUsageReport"];
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
         };
     };
 }
