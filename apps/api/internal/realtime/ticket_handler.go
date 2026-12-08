@@ -40,15 +40,20 @@ func staffIdentity(p *authz.Principal) *Identity {
 }
 
 // RegisterNotifications mounts GET /notifications?after=ID on the authenticated /pos group: what the caller may
-// see from the last ten minutes, for a client that cannot hold a WebSocket (and for reading them without one).
-func RegisterNotifications(r fiber.Router, db *gorm.DB) {
+// see from the last ten minutes, or since the restaurant's midnight with today=true.
+func RegisterNotifications(r fiber.Router, db *gorm.DB, loc *time.Location) {
 	r.Get("/notifications", func(c fiber.Ctx) error {
 		p, ok := authz.From(c)
 		if !ok {
 			return httpx.NewError(fiber.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
 		}
 		after, _ := strconv.ParseInt(c.Query("after"), 10, 64)
-		events, err := Backlog(c.Context(), db, staffIdentity(p), max(after, 0), time.Now())
+		since := time.Now().Add(-BacklogWindow)
+		if c.Query("today") == "true" {
+			y, m, d := time.Now().In(loc).Date()
+			since = time.Date(y, m, d, 0, 0, 0, 0, loc)
+		}
+		events, err := Backlog(c.Context(), db, staffIdentity(p), max(after, 0), since)
 		if err != nil {
 			return err
 		}

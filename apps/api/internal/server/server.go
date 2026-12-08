@@ -87,9 +87,9 @@ func New(d Deps) (*fiber.App, error) {
 	orders.NewHandler(d.Gorm, loc).Register(pos)
 	payments.NewHandler(d.Gorm, loc).Register(pos)
 	hub.RegisterStaffTicket(pos)
-	realtime.RegisterNotifications(pos, d.Gorm)
+	realtime.RegisterNotifications(pos, d.Gorm, loc)
 	hub.Register(v1, func(ctx context.Context, id *realtime.Identity, after int64) ([]notify.Event, error) {
-		return realtime.Backlog(ctx, d.Gorm, id, after, time.Now())
+		return realtime.Backlog(ctx, d.Gorm, id, after, time.Now().Add(-realtime.BacklogWindow))
 	}, d.Logger)
 
 	images, err := imaging.NewStore(d.Config.UploadDir)

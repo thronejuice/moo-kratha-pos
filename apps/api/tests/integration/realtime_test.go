@@ -314,6 +314,19 @@ func TestWSReconnectGetsMissedNotifications(t *testing.T) {
 		t.Fatalf("GET notifications: %d %s", r.status, r.raw)
 	}
 
+	// today=true also lists the one that left the 10 minute window (if that was still today)
+	r = c.f.do(t, "GET", "/pos/notifications?today=true", c.admin.token, nil)
+	var sinceMidnight bool
+	must(t, c.f.db.Raw(`SELECT (created_at AT TIME ZONE 'UTC')::date = (NOW() AT TIME ZONE 'UTC')::date
+		FROM notification_events WHERE id = ?`, old.ID).Scan(&sinceMidnight).Error)
+	want := 3
+	if sinceMidnight {
+		want = 4 // the test server's zone is UTC
+	}
+	if got := decode[[]wsMsg](t, r); len(got) != want {
+		t.Fatalf("today: %d %s", r.status, r.raw)
+	}
+
 	// without last_id there is no replay: a first connection starts from now
 	fresh := c.f.connect(t, addr, c.admin.token, "")
 	fresh.expectNone(t)

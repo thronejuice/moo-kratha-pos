@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.11.0
+  version: 0.12.0
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
@@ -1591,7 +1591,7 @@ paths:
   /pos/notifications:
     get:
       operationId: listNotifications
-      summary: Notifications from the last 10 minutes the caller may see
+      summary: Recent notifications the caller may see
       description: |
         Time warnings and "guests ordered" notices after the given id, oldest first (at most 100). The WebSocket
         sends the same list when it reconnects with last_id.
@@ -1602,6 +1602,11 @@ paths:
           in: query
           required: false
           schema: { type: integer, format: int64, minimum: 0 }
+        - name: today
+          in: query
+          required: false
+          description: Everything since the restaurant's midnight instead of the last 10 minutes.
+          schema: { type: boolean }
       responses:
         "200":
           description: Notifications
