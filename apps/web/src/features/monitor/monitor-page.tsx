@@ -1,10 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { useAuth } from "@/features/auth/auth-provider";
+import { StaffScreen } from "@/features/auth/staff-screen";
 import {
   type Dashboard,
   formatClock,
@@ -33,23 +32,11 @@ function describe(n: Notice): string {
 }
 
 export function MonitorPage() {
-  const { status, can } = useAuth();
-  const router = useRouter();
-  const canRead = status === "authenticated" && can("sessions.read");
-
-  useEffect(() => {
-    if (status === "anonymous") router.replace("/login?next=%2Fmonitor");
-  }, [status, router]);
-
-  if (status !== "authenticated") {
-    return (
-      <p role="status" className="text-muted-foreground p-8">
-        กำลังตรวจสอบสิทธิ์…
-      </p>
-    );
-  }
-  if (!canRead) return <p role="alert">คุณไม่มีสิทธิ์ดูจอมอนิเตอร์</p>;
-  return <Monitor />;
+  return (
+    <StaffScreen path="/monitor" permission="sessions.read" denied="คุณไม่มีสิทธิ์ดูจอมอนิเตอร์">
+      <Monitor />
+    </StaffScreen>
+  );
 }
 
 // Mounted only for a signed-in reader, so no socket or request starts before that.
