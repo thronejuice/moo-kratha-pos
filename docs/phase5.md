@@ -37,3 +37,8 @@
 - The guest page offers "รับการแจ้งเตือนเวลา" only when the server has VAPID keys and the browser can do push.
   iPhone/iPad outside the Home Screen get a hint instead.
 - HTTPS is `docker-compose.https.yml`; certificates go in `infra/nginx/certs/` (not committed).
+
+## Browser tests (part 4)
+`apps/e2e/tests/screens.spec.ts`: sign-in returns to `/monitor`, a QR order is listed and beeps, no prices shown; the
+guest page subscribes (the browser's push service is stubbed, the API and service worker are real) and the service
+worker shows a pushed message. Delivery to a real push service is covered only by the API's tests with a fake one.
