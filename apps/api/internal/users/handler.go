@@ -42,10 +42,6 @@ type updateRequest struct {
 	IsActive    *bool      `json:"is_active"`
 }
 
-type resetPasswordRequest struct {
-	Password string `json:"password" validate:"required"`
-}
-
 func parseID(c fiber.Ctx) (uuid.UUID, error) {
 	uid, err := uuid.Parse(c.Params("id"))
 	if err != nil {
@@ -121,14 +117,12 @@ func (h *Handler) resetPassword(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	var req resetPasswordRequest
-	if err := httpx.BindJSON(c, &req); err != nil {
+	temp, err := h.svc.ResetPassword(c.Context(), p, uid, audit.MetaFrom(c))
+	if err != nil {
 		return err
 	}
-	if err := h.svc.ResetPassword(c.Context(), p, uid, req.Password, audit.MetaFrom(c)); err != nil {
-		return err
-	}
-	return c.SendStatus(fiber.StatusNoContent)
+	c.Set(fiber.HeaderCacheControl, "no-store")
+	return httpx.OK(c, fiber.StatusOK, map[string]string{"temporary_password": temp})
 }
 
 type roleResponse struct {

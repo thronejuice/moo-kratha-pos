@@ -15,6 +15,7 @@ type User struct {
 	Username            string
 	DisplayName         string
 	PasswordHash        string
+	MustChangePassword  bool
 	IsActive            bool
 	FailedLoginAttempts int
 	LockedUntil         *time.Time

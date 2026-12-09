@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"moo-kratha-pos/api/internal/bootstrap"
 )
 
@@ -209,31 +211,63 @@ func TestOwnerCanDemoteAnotherOwnerButNotTheLastOne(t *testing.T) {
 	}
 }
 
+func (f *fixture) resetPassword(t *testing.T, token string, id uuid.UUID) string {
+	t.Helper()
+	r := f.do(t, "POST", "/admin/users/"+id.String()+"/reset-password", token, nil)
+	if r.status != 200 {
+		t.Fatalf("reset: %d %s", r.status, r.raw)
+	}
+	var body struct {
+		TemporaryPassword string `json:"temporary_password"`
+	}
+	must(t, json.Unmarshal(r.env.Data, &body))
+	if len(body.TemporaryPassword) < 10 {
+		t.Fatalf("temporary password too short: %q", body.TemporaryPassword)
+	}
+	return body.TemporaryPassword
+}
+
 func TestResetPasswordSignsUserOutAndUnlocks(t *testing.T) {
 	f := newFixture(t)
 	adminName, _ := f.addUser(t, "admin")
 	cashierName, cashierID := f.addUser(t, "cashier")
 	admin := f.mustLogin(t, adminName)
 	cashier := f.mustLogin(t, cashierName)
-	const next = "reset-by-admin-123"
 
-	if r := f.do(t, "POST", "/admin/users/"+cashierID.String()+"/reset-password", admin.token, map[string]string{"password": "short"}); r.status != 400 || r.env.code() != "WEAK_PASSWORD" {
-		t.Fatalf("weak: %d %s", r.status, r.raw)
-	}
-	if r := f.do(t, "POST", "/admin/users/"+cashierID.String()+"/reset-password", admin.token, map[string]string{"password": next}); r.status != 204 {
-		t.Fatalf("reset: %d %s", r.status, r.raw)
-	}
+	temp := f.resetPassword(t, admin.token, cashierID)
 	if r := f.do(t, "POST", "/auth/refresh", "", nil, cashier.refresh); r.status != 401 {
 		t.Fatalf("old session must be revoked: %d", r.status)
 	}
 	if r, _ := f.login(t, cashierName, testPassword); r.status != 401 {
 		t.Fatal("old password must stop working")
 	}
-	if r, _ := f.login(t, cashierName, next); r.status != 200 {
-		t.Fatalf("new password must work: %d", r.status)
+	r, s := f.login(t, cashierName, temp)
+	if r.status != 200 {
+		t.Fatalf("temporary password must work: %d", r.status)
 	}
-	if r := f.do(t, "POST", "/admin/users/00000000-0000-4000-8000-000000000000/reset-password", admin.token, map[string]string{"password": next}); r.status != 404 {
+	if me := f.do(t, "GET", "/auth/me", s.token, nil); !strings.Contains(string(me.env.Data), `"must_change_password":true`) {
+		t.Fatalf("me must report the flag: %s", me.raw)
+	}
+	if r := f.do(t, "POST", "/admin/users/00000000-0000-4000-8000-000000000000/reset-password", admin.token, nil); r.status != 404 {
 		t.Fatalf("unknown user: %d", r.status)
+	}
+}
+
+func TestResetTwiceReplacesTemporaryPassword(t *testing.T) {
+	f := newFixture(t)
+	adminName, _ := f.addUser(t, "admin")
+	staffName, staffID := f.addUser(t, "staff")
+	admin := f.mustLogin(t, adminName)
+	first := f.resetPassword(t, admin.token, staffID)
+	second := f.resetPassword(t, admin.token, staffID)
+	if first == second {
+		t.Fatal("temporary passwords must differ")
+	}
+	if r, _ := f.login(t, staffName, first); r.status != 401 {
+		t.Fatalf("first temporary password must stop working: %d", r.status)
+	}
+	if r, _ := f.login(t, staffName, second); r.status != 200 {
+		t.Fatalf("second temporary password must work: %d", r.status)
 	}
 }
 

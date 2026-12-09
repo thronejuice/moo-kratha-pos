@@ -185,8 +185,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Set a new password for another user (permission users.write)
-         * @description Unlocks the account and signs the user out everywhere. You cannot reset your own password here.
+         * Give another user a temporary password (permission users.write)
+         * @description Generates a random temporary password, returned once. Unlocks the account, signs the user out everywhere
+         *     and makes them choose their own password at next sign-in. You cannot reset your own password here.
          */
         post: operations["resetUserPassword"];
         delete?: never;
@@ -2371,6 +2372,8 @@ export interface components {
             username: string;
             display_name: string;
             role: components["schemas"]["Role"];
+            /** @description True after an admin reset. Every endpoint except /auth/me and /auth/change-password answers 403 PASSWORD_CHANGE_REQUIRED until the user changes the password. */
+            must_change_password: boolean;
             permissions: string[];
         };
         LoginRequest: {
@@ -2889,22 +2892,22 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": {
-                    password: string;
-                };
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Password reset */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        data: {
+                            temporary_password: string;
+                        };
+                    };
+                };
             };
-            400: components["responses"]["ValidationError"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

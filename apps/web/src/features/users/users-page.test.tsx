@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/lib/api-client";
@@ -60,6 +61,20 @@ describe("UsersPage", () => {
     expect(await screen.findByRole("button", { name: "เพิ่มผู้ใช้" })).toBeInTheDocument();
     // Cannot reset your own password here, but can for others.
     expect(screen.getAllByRole("button", { name: "รีเซ็ตรหัสผ่าน" })).toHaveLength(1);
+  });
+
+  it("shows the temporary password once after a reset", async () => {
+    permissions = ["users.read", "users.write", "roles.read"];
+    myRole = "owner";
+    vi.mocked(api.POST).mockResolvedValue({
+      data: { success: true, data: { temporary_password: "Tmp-pass-1234" } },
+    } as never);
+    render(<UsersPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "รีเซ็ตรหัสผ่าน" }));
+    expect(screen.queryByLabelText(/รหัสผ่านใหม่/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "สร้างรหัสผ่านชั่วคราว" }));
+    expect(await screen.findByDisplayValue("Tmp-pass-1234")).toBeInTheDocument();
+    expect(screen.getByText("ให้ผู้ใช้เปลี่ยนรหัสผ่านทันทีหลังเข้าสู่ระบบ")).toBeInTheDocument();
   });
 
   it("is read-only without users.write", async () => {
