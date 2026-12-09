@@ -852,7 +852,7 @@ export interface paths {
         put?: never;
         /**
          * Place an order for an active session (permission orders.write)
-         * @description Included items must belong to the session package (ITEM_NOT_IN_PACKAGE). After the session expires only users with orders.cancel can still order (SESSION_EXPIRED). Name and price are frozen on each item. With an Idempotency-Key header a repeat of the same basket returns the first order (200, Idempotent-Replayed) and creates nothing.
+         * @description Included items must belong to the session package (ITEM_NOT_IN_PACKAGE). Running out of time does not stop ordering; the session stays open until staff close it. Name and price are frozen on each item. With an Idempotency-Key header a repeat of the same basket returns the first order (200, Idempotent-Replayed) and creates nothing.
          */
         post: operations["createOrder"];
         delete?: never;
@@ -1189,7 +1189,7 @@ export interface paths {
          * @description Requires an `Idempotency-Key` header (a UUID made once per tap on send). A repeat with the same key and basket returns the
          *     first order with 200 and `Idempotent-Replayed true`; the same key with another basket is IDEMPOTENCY_KEY_REUSED (422).
          *     The order goes straight to pending with source qr. Limits come from restaurant settings: QUANTITY_LIMIT (400),
-         *     TOO_MANY_PENDING (409). SESSION_EXPIRED and SESSION_NOT_ACTIVE (409) stop ordering; a manager can still order at the POS.
+         *     TOO_MANY_PENDING (409). SESSION_NOT_ACTIVE (409) stops ordering while the table is being billed. Running out of time does not stop it.
          *     Included items must be in the session's package (ITEM_NOT_IN_PACKAGE).
          */
         post: operations["submitCustomerOrder"];

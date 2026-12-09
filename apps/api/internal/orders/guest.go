@@ -112,9 +112,6 @@ func (s *Service) CreateAsGuest(ctx context.Context, ss *sessions.Session, key u
 			return httpx.NewError(fiber.StatusConflict, "SESSION_NOT_ACTIVE", "Ordering is closed for this table; please ask the staff")
 		}
 		now := s.now()
-		if !now.Before(locked.ExpiresAt) {
-			return httpx.NewError(fiber.StatusConflict, "SESSION_EXPIRED", "Your time is up; please ask the staff to order for you")
-		}
 		var pending int64
 		err = tx.WithContext(ctx).Table("order_items").Joins("JOIN orders o ON o.id = order_items.order_id").
 			Where("o.dining_session_id = ? AND order_items.status = ?", locked.ID, StatusPending).Count(&pending).Error

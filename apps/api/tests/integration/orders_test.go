@@ -152,7 +152,7 @@ func TestPlaceOrderRulesAndSnapshot(t *testing.T) {
 	}
 }
 
-func TestOrderingIsBlockedWhenExpiredOrClosed(t *testing.T) {
+func TestOrderingContinuesAfterExpiryButNotWhenBilledOrClosed(t *testing.T) {
 	o := newOrderFixture(t)
 	staffName, _ := o.f.addUser(t, "staff")
 	staff := o.f.mustLogin(t, staffName)
@@ -160,7 +160,7 @@ func TestOrderingIsBlockedWhenExpiredOrClosed(t *testing.T) {
 	mgr := o.f.mustLogin(t, mgrName)
 
 	must(t, o.f.db.Exec(`UPDATE dining_sessions SET expires_at = NOW() - interval '1 minute' WHERE id = ?`, o.sess.ID).Error)
-	if r := o.place(t, staff.token, line(o.pf.beer, 1)); r.status != 409 || r.env.code() != "SESSION_EXPIRED" {
+	if r := o.place(t, staff.token, line(o.pf.beer, 1)); r.status != 201 {
 		t.Errorf("staff after expiry: %d %s", r.status, r.raw)
 	}
 	if r := o.place(t, mgr.token, line(o.pf.beer, 1)); r.status != 201 {
