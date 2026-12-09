@@ -1074,6 +1074,122 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/tables/{id}/qr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The table's QR token, created on first use (permission tables.write)
+         * @description The QR code encodes `path` appended to the site address. The token is random and can be replaced with the rotate endpoint.
+         */
+        get: operations["getTableQr"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/tables/{id}/qr/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace the table's QR token; printed codes stop working at once (permission tables.write) */
+        post: operations["rotateTableQr"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customer/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Scan a table QR code and get a customer token for its current session
+         * @description No sign-in. Rate limited to 60 requests per minute per IP. QR_NOT_FOUND (404) for an unknown token or a disabled table,
+         *     NO_ACTIVE_SESSION (409) when the table is not open, SESSION_NOT_ACTIVE (409) while the table is being billed.
+         */
+        post: operations["resolveQr"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customer/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Session summary and the server's clock for the countdown */
+        get: operations["getCustomerSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customer/menu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What this session can order
+         * @description Active extra items and the included items of the session's package, grouped by category. Empty categories are omitted.
+         */
+        get: operations["getCustomerMenu"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customer/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every order of the table, whoever placed it, oldest first */
+        get: operations["listCustomerOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1903,9 +2019,97 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        QRCode: {
+            /** Format: uuid */
+            table_id: string;
+            code: string;
+            token: string;
+            /** @description Web route to encode in the QR code */
+            path: string;
+        };
+        QRCodeResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["QRCode"];
+        };
+        ResolveRequest: {
+            token: string;
+        };
+        CustomerSession: {
+            table_code: string;
+            package_name: string;
+            guest_total: number;
+            timer: components["schemas"]["Timer"];
+        };
+        CustomerSessionResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["CustomerSession"];
+        };
+        ResolveResult: {
+            /** @description Customer token; send as Authorization Bearer */
+            token: string;
+            session: components["schemas"]["CustomerSession"];
+        };
+        ResolveResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["ResolveResult"];
+        };
+        CustomerMenuItem: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            /** @enum {string} */
+            pricing_type: "included" | "extra";
+            /** @description Always 0 for included items */
+            price: number;
+            image_url: string | null;
+        };
+        CustomerMenuCategory: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            items: components["schemas"]["CustomerMenuItem"][];
+        };
+        CustomerMenuResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["CustomerMenuCategory"][];
+        };
+        CustomerOrderItem: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            pricing_type: "included" | "extra";
+            unit_price: number;
+            quantity: number;
+            line_total: number;
+            note: string;
+            /** @enum {string} */
+            status: "pending" | "preparing" | "served" | "cancelled";
+        };
+        CustomerOrder: {
+            order_number: string;
+            /** @enum {string} */
+            source: "pos" | "qr";
+            /** @enum {string} */
+            status: "pending" | "preparing" | "served" | "cancelled";
+            note: string;
+            /** Format: date-time */
+            created_at: string;
+            items: components["schemas"]["CustomerOrderItem"][];
+        };
+        CustomerOrderListResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["CustomerOrder"][];
+        };
     };
     responses: {
-        /** @description Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT, PACKAGE_NOT_FOUND, PACKAGE_NAME_TAKEN, PACKAGE_IN_USE, GUEST_TYPE_NOT_FOUND, GUEST_TYPE_NAME_TAKEN, GUEST_TYPE_IN_USE, HEIGHT_RANGE_OVERLAP, SESSION_NOT_FOUND, SESSION_NOT_OPEN, SESSION_NOT_ACTIVE, TABLE_OCCUPIED, TABLE_DISABLED, TABLE_CLEANING, TABLE_NOT_CLEANING, INVALID_PACKAGE, ORDER_ITEM_NOT_FOUND, SESSION_EXPIRED, SESSION_HAS_ORDERS, ITEM_NOT_IN_PACKAGE, INVALID_TRANSITION, ITEM_ALREADY_CANCELLED, SESSION_HAS_PAYMENTS, SESSION_NOT_PENDING_PAYMENT, ALREADY_PAID, PARTIAL_PAYMENT_NOT_SUPPORTED, INSUFFICIENT_CASH, DISCOUNT_TOO_LARGE, DISCOUNT_NOT_FOUND, PAYMENT_NOT_FOUND, PAYMENT_ALREADY_VOIDED, BALANCE_DUE, SESSION_NOT_CLOSED. */
+        /** @description Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT, PACKAGE_NOT_FOUND, PACKAGE_NAME_TAKEN, PACKAGE_IN_USE, GUEST_TYPE_NOT_FOUND, GUEST_TYPE_NAME_TAKEN, GUEST_TYPE_IN_USE, HEIGHT_RANGE_OVERLAP, SESSION_NOT_FOUND, SESSION_NOT_OPEN, SESSION_NOT_ACTIVE, TABLE_OCCUPIED, TABLE_DISABLED, TABLE_CLEANING, TABLE_NOT_CLEANING, INVALID_PACKAGE, ORDER_ITEM_NOT_FOUND, SESSION_EXPIRED, SESSION_HAS_ORDERS, ITEM_NOT_IN_PACKAGE, INVALID_TRANSITION, ITEM_ALREADY_CANCELLED, SESSION_HAS_PAYMENTS, SESSION_NOT_PENDING_PAYMENT, ALREADY_PAID, PARTIAL_PAYMENT_NOT_SUPPORTED, INSUFFICIENT_CASH, DISCOUNT_TOO_LARGE, DISCOUNT_NOT_FOUND, PAYMENT_NOT_FOUND, PAYMENT_ALREADY_VOIDED, BALANCE_DUE, SESSION_NOT_CLOSED, QR_NOT_FOUND, NO_ACTIVE_SESSION, SESSION_ENDED. */
         Error: {
             headers: {
                 [name: string]: unknown;
@@ -3901,6 +4105,147 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    getTableQr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The QR payload */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QRCodeResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    rotateTableQr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new QR payload */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QRCodeResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    resolveQr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description Customer token and the session view */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResolveResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getCustomerSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session view */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerSessionResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getCustomerMenu: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Menu categories */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerMenuResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    listCustomerOrders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Orders */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerOrderListResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
 }
