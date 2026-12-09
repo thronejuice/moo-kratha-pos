@@ -14,7 +14,7 @@ export default function Home() {
         </CardHeader>
         <CardContent>
           <ApiStatus />
-          <Link href="/admin/users" className={`${buttonVariants()} mt-4`}>
+          <Link href="/admin" className={`${buttonVariants()} mt-4`}>
             เข้าสู่ระบบพนักงาน
           </Link>
         </CardContent>
