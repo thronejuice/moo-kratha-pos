@@ -15,6 +15,7 @@ type Category struct {
 	ID           uuid.UUID `gorm:"type:uuid;primaryKey" json:"id"`
 	RestaurantID uuid.UUID `gorm:"type:uuid" json:"-"`
 	Name         string    `json:"name"`
+	Station      string    `json:"station"`
 	SortOrder    int       `json:"sort_order"`
 	IsActive     bool      `json:"is_active"`
 	CreatedAt    time.Time `json:"created_at"`

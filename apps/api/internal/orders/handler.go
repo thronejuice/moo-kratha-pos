@@ -20,6 +20,7 @@ func NewHandler(db *gorm.DB, loc *time.Location) *Handler { return &Handler{svc:
 
 // Register mounts the routes on the authenticated /pos group.
 func (h *Handler) Register(r fiber.Router) {
+	r.Get("/kitchen", authz.Require("orders.read"), h.kitchen)
 	r.Get("/sessions/:id/orders", authz.Require("orders.read"), h.list)
 	r.Post("/sessions/:id/orders", authz.Require("orders.write"), h.create)
 	r.Get("/sessions/:id/bill", authz.Require("sessions.read"), h.bill)
@@ -39,7 +40,7 @@ type createRequest struct {
 }
 
 type statusRequest struct {
-	Status string `json:"status" validate:"required,oneof=preparing served"`
+	Status string `json:"status" validate:"required,oneof=preparing ready served"`
 }
 
 type cancelRequest struct {
@@ -52,6 +53,15 @@ func parseID(c fiber.Ctx) (uuid.UUID, error) {
 		return uuid.Nil, httpx.NewError(fiber.StatusBadRequest, "VALIDATION_ERROR", "id must be a UUID")
 	}
 	return uid, nil
+}
+
+func (h *Handler) kitchen(c fiber.Ctx) error {
+	p, _ := authz.From(c)
+	out, err := h.svc.Kitchen(c.Context(), p)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(c, fiber.StatusOK, out)
 }
 
 func (h *Handler) list(c fiber.Ctx) error {

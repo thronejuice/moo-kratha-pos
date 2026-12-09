@@ -13,6 +13,7 @@ import (
 const (
 	StatusPending   = "pending"
 	StatusPreparing = "preparing"
+	StatusReady     = "ready"
 	StatusServed    = "served"
 	StatusCancelled = "cancelled"
 )
@@ -76,15 +77,19 @@ type Bill struct {
 }
 
 // orderStatus derives an order's status from its items: cancelled when all are, served when all remaining are
-// served, preparing once any remaining item has started, otherwise pending.
+// served, ready when what is left is waiting to be carried out, preparing once any remaining item has started,
+// otherwise pending.
 func orderStatus(items []Item) string {
-	live, served, started := 0, 0, 0
+	live, served, ready, started := 0, 0, 0, 0
 	for _, it := range items {
 		switch it.Status {
 		case StatusCancelled:
 			continue
 		case StatusServed:
 			served++
+			started++
+		case StatusReady:
+			ready++
 			started++
 		case StatusPreparing:
 			started++
@@ -96,6 +101,8 @@ func orderStatus(items []Item) string {
 		return StatusCancelled
 	case served == live:
 		return StatusServed
+	case served+ready == live:
+		return StatusReady
 	case started > 0:
 		return StatusPreparing
 	default:

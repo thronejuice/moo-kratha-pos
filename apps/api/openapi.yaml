@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.13.0
+  version: 0.14.0
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
@@ -1191,9 +1191,9 @@ paths:
       - $ref: "#/components/parameters/Id"
     patch:
       operationId: setOrderItemStatus
-      summary: Move an item to preparing or served (permission orders.write)
+      summary: Move an item to preparing, ready or served (permission orders.write)
       tags: [pos]
-      description: "Only pending -> preparing -> served is allowed (INVALID_TRANSITION)."
+      description: "pending -> preparing -> ready -> served; ready may be skipped. Anything else is INVALID_TRANSITION."
       requestBody:
         required: true
         content:
@@ -1690,6 +1690,23 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /pos/kitchen:
+    get:
+      operationId: getKitchenBoard
+      summary: The branch's open orders and today's served ones (permission orders.read)
+      description: |
+        Orders of open sessions with something pending, preparing or ready, oldest first, without prices. A dish
+        cancelled after it was started stays for 2 minutes. served lists up to 30 orders finished today.
+      tags: [orders]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: The board
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KitchenBoardResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     bearerAuth:
@@ -1726,6 +1743,41 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
   schemas:
+    KitchenItem:
+      type: object
+      required: [id, name, quantity, note, status, station]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        quantity: { type: integer }
+        note: { type: string }
+        status: { type: string, enum: [pending, preparing, ready, served, cancelled] }
+        station: { type: string, description: Empty means every station }
+    KitchenOrder:
+      type: object
+      required: [id, session_id, order_number, table_code, source, status, note, created_at, items]
+      properties:
+        id: { type: string, format: uuid }
+        session_id: { type: string, format: uuid }
+        order_number: { type: string }
+        table_code: { type: string }
+        source: { type: string, enum: [pos, qr] }
+        status: { type: string, enum: [pending, preparing, ready, served, cancelled] }
+        note: { type: string }
+        created_at: { type: string, format: date-time }
+        items: { type: array, items: { $ref: "#/components/schemas/KitchenItem" } }
+    KitchenBoardResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data:
+          type: object
+          required: [server_time, orders, served]
+          properties:
+            server_time: { type: string, format: date-time }
+            orders: { type: array, items: { $ref: "#/components/schemas/KitchenOrder" } }
+            served: { type: array, items: { $ref: "#/components/schemas/KitchenOrder" } }
     WsTicketResponse:
       type: object
       required: [success, data]
@@ -1922,10 +1974,11 @@ components:
         data: { $ref: "#/components/schemas/Quote" }
     MenuCategory:
       type: object
-      required: [id, name, sort_order, is_active, created_at, updated_at]
+      required: [station, id, name, sort_order, is_active, created_at, updated_at]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, maxLength: 100 }
+        station: { type: string, maxLength: 30 }
         sort_order: { type: integer }
         is_active: { type: boolean }
         created_at: { type: string, format: date-time }
@@ -1948,12 +2001,14 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
+        station: { type: string, maxLength: 30 }
         sort_order: { type: integer, minimum: 0, maximum: 100000, default: 0 }
     UpdateMenuCategoryRequest:
       type: object
       additionalProperties: false
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
+        station: { type: string, maxLength: 30 }
         sort_order: { type: integer, minimum: 0, maximum: 100000 }
         is_active: { type: boolean }
     MenuItem:
@@ -2205,7 +2260,7 @@ components:
         quantity: { type: integer, minimum: 1, maximum: 99 }
         line_total: { type: number }
         note: { type: string }
-        status: { type: string, enum: [pending, preparing, served, cancelled] }
+        status: { type: string, enum: [pending, preparing, ready, served, cancelled] }
         cancel_reason: { type: [string, "null"] }
         cancelled_by: { type: [string, "null"], format: uuid }
         created_at: { type: string, format: date-time }
@@ -2218,7 +2273,7 @@ components:
         session_id: { type: string, format: uuid }
         order_number: { type: string, description: "Per branch and day, e.g. O-20261206-0001" }
         source: { type: string, enum: [pos, qr] }
-        status: { type: string, enum: [pending, preparing, served, cancelled], description: Derived from the items that are not cancelled }
+        status: { type: string, enum: [pending, preparing, ready, served, cancelled], description: Derived from the items that are not cancelled }
         note: { type: string }
         created_by: { type: [string, "null"], format: uuid }
         created_at: { type: string, format: date-time }
@@ -2283,7 +2338,7 @@ components:
       additionalProperties: false
       required: [status]
       properties:
-        status: { type: string, enum: [preparing, served] }
+        status: { type: string, enum: [preparing, ready, served] }
     CancelItemRequest:
       type: object
       additionalProperties: false
@@ -2705,14 +2760,14 @@ components:
         quantity: { type: integer }
         line_total: { type: number }
         note: { type: string }
-        status: { type: string, enum: [pending, preparing, served, cancelled] }
+        status: { type: string, enum: [pending, preparing, ready, served, cancelled] }
     CustomerOrder:
       type: object
       required: [order_number, source, status, note, created_at, items]
       properties:
         order_number: { type: string }
         source: { type: string, enum: [pos, qr] }
-        status: { type: string, enum: [pending, preparing, served, cancelled] }
+        status: { type: string, enum: [pending, preparing, ready, served, cancelled] }
         note: { type: string }
         created_at: { type: string, format: date-time }
         items: { type: array, items: { $ref: "#/components/schemas/CustomerOrderItem" } }

@@ -93,12 +93,14 @@ func session(ctx context.Context, tx *gorm.DB, lock bool) *gorm.DB {
 // CategoryInput is the data to create a category.
 type CategoryInput struct {
 	Name      string
+	Station   string
 	SortOrder int
 }
 
 // CategoryUpdate holds optional category changes.
 type CategoryUpdate struct {
 	Name      *string
+	Station   *string
 	SortOrder *int
 	IsActive  *bool
 }
@@ -131,7 +133,7 @@ func (s *Service) CreateCategory(ctx context.Context, p *authz.Principal, in Cat
 	if name == "" {
 		return nil, errValidation("name must not be blank")
 	}
-	c := Category{ID: id.New(), RestaurantID: p.RestaurantID, Name: name, SortOrder: in.SortOrder, IsActive: true}
+	c := Category{ID: id.New(), RestaurantID: p.RestaurantID, Name: name, Station: strings.TrimSpace(in.Station), SortOrder: in.SortOrder, IsActive: true}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&c).Error; err != nil {
 			return err
@@ -161,6 +163,9 @@ func (s *Service) UpdateCategory(ctx context.Context, p *authz.Principal, cid uu
 		before := *c
 		if in.Name != nil {
 			c.Name = strings.TrimSpace(*in.Name)
+		}
+		if in.Station != nil {
+			c.Station = strings.TrimSpace(*in.Station)
 		}
 		if in.SortOrder != nil {
 			c.SortOrder = *in.SortOrder

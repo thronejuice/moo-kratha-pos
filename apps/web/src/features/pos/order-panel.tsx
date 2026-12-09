@@ -18,6 +18,7 @@ type Bill = components["schemas"]["Bill"];
 const ITEM_LABELS: Record<OrderItem["status"], string> = {
   pending: "รอทำ",
   preparing: "กำลังทำ",
+  ready: "พร้อมเสิร์ฟ",
   served: "เสิร์ฟแล้ว",
   cancelled: "ยกเลิก",
 };
@@ -121,7 +122,7 @@ export function OrderPanel({
                     )}
                   </span>
                   <Badge variant="outline">{ITEM_LABELS[it.status]}</Badge>
-                  {canWrite && (it.status === "pending" || it.status === "preparing") && (
+                  {canWrite && it.status !== "served" && it.status !== "cancelled" && (
                     <Button
                       size="sm"
                       variant="outline"

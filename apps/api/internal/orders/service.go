@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -282,7 +283,13 @@ func (s *Service) refreshStatus(ctx context.Context, tx *gorm.DB, orderID uuid.U
 	return o, nil
 }
 
-// SetItemStatus moves an item forward: pending -> preparing -> served.
+var nextStatuses = map[string][]string{
+	StatusPending:   {StatusPreparing},
+	StatusPreparing: {StatusReady, StatusServed},
+	StatusReady:     {StatusServed},
+}
+
+// SetItemStatus moves an item forward: pending -> preparing -> ready -> served. Ready may be skipped.
 func (s *Service) SetItemStatus(ctx context.Context, p *authz.Principal, itemID uuid.UUID, status string, meta audit.Meta) (*Order, error) {
 	var out *Order
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -293,11 +300,14 @@ func (s *Service) SetItemStatus(ctx context.Context, p *authz.Principal, itemID 
 		if ss.Status == sessions.StatusCancelled {
 			return httpx.NewError(fiber.StatusConflict, "SESSION_NOT_OPEN", "This session was cancelled")
 		}
-		ok := (it.Status == StatusPending && status == StatusPreparing) || (it.Status == StatusPreparing && status == StatusServed)
-		if !ok {
+		if !slices.Contains(nextStatuses[it.Status], status) {
 			return httpx.NewError(fiber.StatusConflict, "INVALID_TRANSITION", fmt.Sprintf("Cannot change an item from %s to %s", it.Status, status))
 		}
-		if err := tx.Model(&Item{}).Where("id = ?", itemID).Update("status", status).Error; err != nil {
+		upd := map[string]any{"status": status}
+		if status == StatusPreparing {
+			upd["started_at"] = gorm.Expr("NOW()")
+		}
+		if err := tx.Model(&Item{}).Where("id = ?", itemID).Updates(upd).Error; err != nil {
 			return err
 		}
 		if out, err = s.refreshStatus(ctx, tx, it.OrderID); err != nil {
