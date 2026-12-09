@@ -19,3 +19,14 @@
 2. API: push subscriptions, delivery with retry, delivery log.
 3. PWA manifest, service worker, subscribe button on the guest page, HTTPS in nginx.
 4. Browser tests.
+
+## Web Push (part 2)
+- Guests: `GET /customer/push` (enabled + VAPID public key), `POST /customer/push` (the browser's subscription,
+  bound to the dining session; at most 20 per session).
+- The endpoint comes from an anonymous guest and the server POSTs to it, so only FCM, Mozilla, Apple and Windows
+  push hosts over HTTPS are accepted, and redirects are not followed (SSRF).
+- `notification_deliveries` is the queue and the log. A loop in the API queues the last 5 minutes of time
+  notifications for subscribed browsers, claims due rows (`SKIP LOCKED`), sends outside any transaction, retries
+  after 30 s and 60 s, gives up after 3 attempts, and deletes browsers that answer 404/410. The loop shares
+  `TIMER_WORKER_INTERVAL` and runs only when the three `VAPID_*` variables are set
+  (keys: `cd apps/api && go run ./cmd/vapid-keys`).

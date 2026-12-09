@@ -12,6 +12,7 @@ import (
 	"moo-kratha-pos/api/internal/audit"
 	"moo-kratha-pos/api/internal/authz"
 	"moo-kratha-pos/api/internal/httpx"
+	"moo-kratha-pos/api/internal/push"
 	"moo-kratha-pos/api/internal/sessions"
 )
 
@@ -22,7 +23,11 @@ type Handler struct {
 	// request. Both are set by the server (they come from the realtime hub); nil means no realtime.
 	onChange func(c fiber.Ctx, ss *sessions.Session, newOrder bool)
 	ticket   func(c fiber.Ctx, ss *sessions.Session) error
+	push     *push.Service
 }
+
+// WithPush enables the guest Web Push routes.
+func (h *Handler) WithPush(s *push.Service) { h.push = s }
 
 // OnChange registers the callback run after a guest's order was placed or cancelled.
 func (h *Handler) OnChange(fn func(c fiber.Ctx, ss *sessions.Session, newOrder bool)) {
@@ -71,6 +76,8 @@ func (h *Handler) RegisterPublic(r fiber.Router) {
 	g.Post("/orders", h.authenticate, h.submit)
 	g.Post("/order-items/:id/cancel", h.authenticate, h.cancel)
 	g.Post("/ws-ticket", h.authenticate, h.wsTicket)
+	g.Get("/push", h.authenticate, h.pushInfo)
+	g.Post("/push", h.authenticate, h.pushSubscribe)
 }
 
 // RegisterAdmin mounts the staff routes on the authenticated /admin group.
@@ -94,6 +101,21 @@ func (h *Handler) authenticate(c fiber.Ctx) error {
 	}
 	fiber.Locals(c, sessionKey{}, ss)
 	return c.Next()
+}
+
+func (h *Handler) pushInfo(c fiber.Ctx) error {
+	return httpx.OK(c, fiber.StatusOK, fiber.Map{"enabled": h.push.Enabled(), "public_key": h.push.PublicKey()})
+}
+
+func (h *Handler) pushSubscribe(c fiber.Ctx) error {
+	var req push.Subscription
+	if err := httpx.BindJSON(c, &req); err != nil {
+		return err
+	}
+	if err := h.push.Subscribe(c.Context(), current(c), req); err != nil {
+		return err
+	}
+	return c.SendStatus(fiber.StatusNoContent)
 }
 
 func current(c fiber.Ctx) *sessions.Session { return fiber.Locals[*sessions.Session](c, sessionKey{}) }

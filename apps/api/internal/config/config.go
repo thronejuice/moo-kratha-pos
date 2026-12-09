@@ -27,6 +27,8 @@ type Config struct {
 	// TimerWorkerEnabled starts the loop that raises session warnings; several API instances may run it at once.
 	TimerWorkerEnabled  bool
 	TimerWorkerInterval time.Duration
+	// VAPID identity for Web Push; all three or none (push off).
+	VAPIDPublicKey, VAPIDPrivateKey, VAPIDSubject string
 
 	// UploadDir is where processed images are stored (a Docker volume in production).
 	UploadDir string
@@ -77,6 +79,11 @@ func load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("invalid TIMER_WORKER_ENABLED %q", getenv("TIMER_WORKER_ENABLED"))
 	}
 	cfg.TimerWorkerEnabled = workerOn
+	cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, cfg.VAPIDSubject =
+		getenv("VAPID_PUBLIC_KEY"), getenv("VAPID_PRIVATE_KEY"), getenv("VAPID_SUBJECT")
+	if (cfg.VAPIDPublicKey == "") != (cfg.VAPIDPrivateKey == "") || (cfg.VAPIDPrivateKey == "") != (cfg.VAPIDSubject == "") {
+		return Config{}, errors.New("set VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT together, or none")
+	}
 	cfg.TimerWorkerInterval, err = time.ParseDuration(valueOr(getenv("TIMER_WORKER_INTERVAL"), "1s"))
 	if err != nil || cfg.TimerWorkerInterval < 100*time.Millisecond || cfg.TimerWorkerInterval > time.Minute {
 		return Config{}, fmt.Errorf("invalid TIMER_WORKER_INTERVAL %q (between 100ms and 1m)", getenv("TIMER_WORKER_INTERVAL"))

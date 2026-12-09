@@ -24,6 +24,7 @@ import (
 	"moo-kratha-pos/api/internal/orders"
 	"moo-kratha-pos/api/internal/packages"
 	"moo-kratha-pos/api/internal/payments"
+	"moo-kratha-pos/api/internal/push"
 	"moo-kratha-pos/api/internal/realtime"
 	"moo-kratha-pos/api/internal/sessions"
 	"moo-kratha-pos/api/internal/settings"
@@ -39,6 +40,8 @@ type Deps struct {
 	// Hub is the WebSocket hub. The caller keeps it to publish notifications from outside a request (the timer
 	// worker); when nil, the server makes its own.
 	Hub *realtime.Hub
+	// Push delivers Web Push; the caller keeps it to run its loop. When nil, the server makes its own.
+	Push *push.Service
 }
 
 // New builds the Fiber app with all routes under /api/v1.
@@ -116,6 +119,11 @@ func New(d Deps) (*fiber.App, error) {
 	customerH.WithTicket(func(c fiber.Ctx, ss *sessions.Session) error {
 		return hub.GuestTicket(c, &realtime.Identity{BranchID: ss.BranchID, SessionID: ss.ID})
 	})
+	pushSvc := d.Push
+	if pushSvc == nil {
+		pushSvc = push.New(d.Gorm, push.Keys{Public: d.Config.VAPIDPublicKey, Private: d.Config.VAPIDPrivateKey, Subject: d.Config.VAPIDSubject}, d.Logger)
+	}
+	customerH.WithPush(pushSvc)
 	customerH.RegisterAdmin(admin)
 	customerH.RegisterPublic(v1)
 

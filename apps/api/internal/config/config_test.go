@@ -78,3 +78,10 @@ func TestLoadErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestVAPIDKeysGoTogether(t *testing.T) {
+	vars := map[string]string{"DATABASE_URL": "postgres://x", "JWT_SECRET": strings.Repeat("s", 40), "VAPID_PUBLIC_KEY": "p"}
+	if _, err := load(func(k string) string { return vars[k] }); err == nil || !strings.Contains(err.Error(), "VAPID") {
+		t.Fatalf("a lone VAPID key must be refused, got %v", err)
+	}
+}
