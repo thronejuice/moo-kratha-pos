@@ -26,6 +26,7 @@ import (
 	"moo-kratha-pos/api/internal/payments"
 	"moo-kratha-pos/api/internal/push"
 	"moo-kratha-pos/api/internal/realtime"
+	"moo-kratha-pos/api/internal/reports"
 	"moo-kratha-pos/api/internal/sessions"
 	"moo-kratha-pos/api/internal/settings"
 	"moo-kratha-pos/api/internal/users"
@@ -77,7 +78,6 @@ func New(d Deps) (*fiber.App, error) {
 
 	admin := v1.Group("/admin", authH.Authenticate(), hub.SignalOnWrite(d.Gorm, true))
 	users.NewHandler(d.Gorm).Register(admin)
-	audit.NewHandler(d.Gorm).Register(admin)
 	settings.NewHandler(d.Gorm).Register(admin)
 	floor.NewHandler(d.Gorm).Register(admin)
 
@@ -85,6 +85,8 @@ func New(d Deps) (*fiber.App, error) {
 	if err != nil {
 		return nil, err
 	}
+	audit.NewHandler(d.Gorm, loc).Register(admin)
+	reports.NewHandler(d.Gorm, loc).Register(v1.Group("/reports", authH.Authenticate()))
 	pos := v1.Group("/pos", authH.Authenticate(), hub.SignalOnWrite(d.Gorm, false))
 	sessions.NewHandler(d.Gorm, loc).Register(pos)
 	orders.NewHandler(d.Gorm, loc).Register(pos)

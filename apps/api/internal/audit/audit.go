@@ -110,6 +110,8 @@ type Filter struct {
 	EntityType  string
 	Action      string
 	ActorUserID *uuid.UUID
+	From        time.Time // zero = no lower bound
+	Before      time.Time // exclusive; zero = no upper bound
 	Limit       int
 	Offset      int
 }
@@ -125,6 +127,12 @@ func List(ctx context.Context, db *gorm.DB, restaurantID uuid.UUID, f Filter) ([
 	}
 	if f.ActorUserID != nil {
 		q = q.Where("actor_user_id = ?", *f.ActorUserID)
+	}
+	if !f.From.IsZero() {
+		q = q.Where("created_at >= ?", f.From)
+	}
+	if !f.Before.IsZero() {
+		q = q.Where("created_at < ?", f.Before)
 	}
 	var total int64
 	if err := q.Count(&total).Error; err != nil {
