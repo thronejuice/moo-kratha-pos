@@ -96,6 +96,8 @@ func newFixture(t *testing.T) *fixture {
 			`DELETE FROM audit_logs WHERE restaurant_id = ?`,
 			`DELETE FROM payments WHERE restaurant_id = ?`,
 			`DELETE FROM session_discounts WHERE session_id IN (SELECT id FROM dining_sessions WHERE restaurant_id = ?)`,
+			`DELETE FROM notification_events WHERE restaurant_id = ?`,
+			`DELETE FROM session_timer_jobs WHERE restaurant_id = ?`,
 			`DELETE FROM order_requests WHERE dining_session_id IN (SELECT id FROM dining_sessions WHERE restaurant_id = ?)`,
 			`DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE restaurant_id = ?)`,
 			`DELETE FROM orders WHERE restaurant_id = ?`,

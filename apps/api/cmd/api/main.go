@@ -12,6 +12,7 @@ import (
 	"moo-kratha-pos/api/internal/config"
 	"moo-kratha-pos/api/internal/database"
 	"moo-kratha-pos/api/internal/server"
+	"moo-kratha-pos/api/internal/timers"
 )
 
 func main() {
@@ -45,6 +46,10 @@ func run(log *slog.Logger) error {
 	app, err := server.New(server.Deps{Pinger: db, Gorm: db.Gorm, Config: cfg, Logger: log})
 	if err != nil {
 		return err
+	}
+
+	if cfg.TimerWorkerEnabled {
+		go timers.New(db.Gorm, log, cfg.TimerWorkerInterval).Run(ctx)
 	}
 
 	errCh := make(chan error, 1)
