@@ -105,6 +105,40 @@ test("the monitor lists a guest's QR order and beeps, without showing money", as
   await expect(page.getByText("บาท")).toHaveCount(0);
 });
 
+test("a guest calls for the bill, the monitor rings, and the guest sees when the staff answer", async ({
+  browser,
+  page,
+}) => {
+  const beeps = await countBeeps(page);
+  await page.goto("/monitor");
+  await page.getByLabel("ชื่อผู้ใช้").fill(OWNER_USER);
+  await page.getByLabel("รหัสผ่าน").fill(ownerPassword());
+  await page.getByRole("button", { name: "เข้าสู่ระบบ" }).click();
+  await expect(page.getByRole("heading", { name: "จอมอนิเตอร์" })).toBeVisible();
+  await page.getByRole("button", { name: "เปิดเสียง" }).click();
+  await expect.poll(beeps).toBe(1);
+
+  const guest = await browser.newPage();
+  await guest.goto(`/t/${qrToken}`);
+  await guest.getByRole("button", { name: "ขอเช็คบิล" }).click();
+  await expect(
+    guest.getByRole("button", { name: "ขอบิลแล้ว รอพนักงาน…" }),
+  ).toBeDisabled();
+
+  const calls = page.getByLabel("ลูกค้าเรียก");
+  await expect(calls).toContainText(`โต๊ะ ${TABLE} ขอเช็คบิล`, {
+    timeout: 3000,
+  });
+  await expect.poll(beeps).toBe(4);
+
+  await calls.getByRole("button", { name: "รับทราบ" }).click();
+  await expect(calls).toHaveCount(0);
+  await expect(
+    guest.getByRole("button", { name: "พนักงานรับทราบแล้ว" }),
+  ).toBeVisible({ timeout: 3000 });
+  await guest.close();
+});
+
 test("a guest turns on notifications and the service worker shows a push", async ({
   browser,
   baseURL,

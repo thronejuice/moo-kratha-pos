@@ -12,6 +12,7 @@ import (
 	"moo-kratha-pos/api/internal/audit"
 	"moo-kratha-pos/api/internal/authz"
 	"moo-kratha-pos/api/internal/httpx"
+	"moo-kratha-pos/api/internal/notify"
 	"moo-kratha-pos/api/internal/push"
 	"moo-kratha-pos/api/internal/sessions"
 )
@@ -24,7 +25,12 @@ type Handler struct {
 	onChange func(c fiber.Ctx, ss *sessions.Session, newOrder bool)
 	ticket   func(c fiber.Ctx, ss *sessions.Session) error
 	push     *push.Service
+	// onCall announces a new call; it receives the stored notification. Set by the server.
+	onCall func(c fiber.Ctx, ss *sessions.Session, e *notify.Event)
 }
+
+// OnCall registers the callback run after a guest called for staff.
+func (h *Handler) OnCall(fn func(c fiber.Ctx, ss *sessions.Session, e *notify.Event)) { h.onCall = fn }
 
 // WithPush enables the guest Web Push routes.
 func (h *Handler) WithPush(s *push.Service) { h.push = s }
@@ -87,6 +93,7 @@ func (h *Handler) RegisterPublic(r fiber.Router) {
 	g.Post("/orders", h.authenticate, perSession(), h.submit)
 	g.Post("/order-items/:id/cancel", h.authenticate, h.cancel)
 	g.Post("/ws-ticket", h.authenticate, h.wsTicket)
+	g.Post("/calls", h.authenticate, perSession(), h.call)
 	g.Get("/push", h.authenticate, h.pushInfo)
 	g.Post("/push", h.authenticate, perSession(), h.pushSubscribe)
 }
@@ -112,6 +119,27 @@ func (h *Handler) authenticate(c fiber.Ctx) error {
 	}
 	fiber.Locals(c, sessionKey{}, ss)
 	return c.Next()
+}
+
+type callRequest struct {
+	Reason string `json:"reason" validate:"required,oneof=staff bill"`
+}
+
+// call asks the staff to come, or for the bill. Asking again while the first call waits changes nothing.
+func (h *Handler) call(c fiber.Ctx) error {
+	var req callRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		return err
+	}
+	ss := current(c)
+	e, err := h.svc.calls.Create(c.Context(), ss, req.Reason)
+	if err != nil {
+		return err
+	}
+	if e != nil && h.onCall != nil {
+		h.onCall(c, ss, e)
+	}
+	return c.SendStatus(fiber.StatusNoContent)
 }
 
 func (h *Handler) pushInfo(c fiber.Ctx) error {

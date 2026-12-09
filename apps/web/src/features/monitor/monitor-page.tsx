@@ -12,6 +12,8 @@ import {
   STATUS_LABELS,
   STATUS_STYLES,
 } from "@/features/pos/pos-types";
+import { useAuth } from "@/features/auth/auth-provider";
+import { CALL_LABELS, type StaffCall, StaffCalls } from "@/features/pos/staff-calls";
 import { api } from "@/lib/api-client";
 import type { components } from "@/lib/api/schema";
 import { staffTicket, useLive } from "@/lib/live";
@@ -24,10 +26,12 @@ type Notice = components["schemas"]["RealtimeMessage"];
 const FRESH_MS = 60_000;
 
 function describe(n: Notice): string {
-  const p = (n.payload ?? {}) as { table_code?: string; minutes_left?: number };
+  const p = (n.payload ?? {}) as { table_code?: string; minutes_left?: number; reason?: string };
   const table = `โต๊ะ ${p.table_code ?? "-"}`;
   if (n.kind === "session.warning") return `${table} เหลือเวลา ${p.minutes_left} นาที`;
   if (n.kind === "session.expired") return `${table} หมดเวลา`;
+  if (n.kind === "staff.call")
+    return `${table} ${CALL_LABELS[p.reason === "bill" ? "bill" : "staff"]}`;
   return `${table} สั่งอาหารผ่าน QR`;
 }
 
@@ -41,7 +45,9 @@ export function MonitorPage() {
 
 // Mounted only for a signed-in reader, so no socket or request starts before that.
 function Monitor() {
+  const { can } = useAuth();
   const [board, setBoard] = useState<Dashboard | null>(null);
+  const [calls, setCalls] = useState<StaffCall[]>([]);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [fetchedAt, setFetchedAt] = useState(0);
   const [now, setNow] = useState(0);
@@ -51,13 +57,15 @@ function Monitor() {
   const seen = useRef<Set<number> | null>(null);
 
   const load = useCallback(async () => {
-    const [t, n] = await Promise.all([
+    const [t, n, c] = await Promise.all([
       api.GET("/pos/tables"),
       api.GET("/pos/notifications", { params: { query: { today: true } } }),
-    ]).catch(() => [null, null] as const);
-    if (!t?.data || !n?.data) return setOffline(true);
+      api.GET("/pos/staff-calls"),
+    ]).catch(() => [null, null, null] as const);
+    if (!t?.data || !n?.data || !c?.data) return setOffline(true);
     setOffline(false);
     setBoard(t.data.data);
+    setCalls(c.data.data);
     setFetchedAt(Date.now());
     setNow(Date.now());
     setNotices([...n.data.data].reverse());
@@ -92,6 +100,11 @@ function Monitor() {
     };
   }, [load, pollMs]);
 
+  async function acknowledge(id: string) {
+    await api.POST("/pos/staff-calls/{id}/acknowledge", { params: { path: { id } } });
+    void load();
+  }
+
   function enableSound() {
     // Browsers allow sound only after a click.
     const ctx = new AudioContext();
@@ -109,6 +122,11 @@ function Monitor() {
         </span>
         {audio ? <span>เปิดเสียงแล้ว</span> : <Button onClick={enableSound}>เปิดเสียง</Button>}
       </header>
+      <StaffCalls
+        calls={calls}
+        canAcknowledge={can("sessions.write")}
+        onAcknowledge={(id) => void acknowledge(id)}
+      />
       <div className="flex flex-col gap-6 lg:flex-row">
         <ul
           aria-label="โต๊ะทั้งหมด"

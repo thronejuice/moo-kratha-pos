@@ -1220,6 +1220,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/customer/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the staff to come, or for the bill
+         * @description One call per reason waits at a time: asking again while it waits changes nothing. Allowed while the table is
+         *     open or being billed. Staff hear it on /monitor and see it on the table board.
+         */
+        post: operations["callStaff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pos/staff-calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Calls waiting for an acknowledgement, oldest first (permission sessions.read)
+         * @description Only calls of sessions that are still open.
+         */
+        get: operations["listStaffCalls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pos/staff-calls/{id}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say that someone is on the way (permission sessions.write)
+         * @description Records who and when. Acknowledging twice is harmless. The guest sees "the staff know" for a minute.
+         */
+        post: operations["acknowledgeStaffCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pos/ws-ticket": {
         parameters: {
             query?: never;
@@ -1294,7 +1357,7 @@ export interface paths {
          * @description Messages are JSON. The server sends `hello` first, then (when last_id is given) the notifications missed in
          *     the last 10 minutes, then live `signal` messages (topic table.changed | order.changed | config.changed,
          *     optionally with the session_id; the client refetches from the normal API) and `notification` messages
-         *     (kind session.warning | session.expired | order.created, with an increasing id to dedupe on).
+         *     (kind session.warning | session.expired | order.created | staff.call, with an increasing id to dedupe on).
          *     The client may send only {"type":"ack","last_id":N} and {"type":"ping"} (answered by {"type":"pong"}).
          *     The server pings every 30 s and drops a client silent for 90 s; 5 connections per user, 200 per branch.
          */
@@ -1470,7 +1533,7 @@ export interface components {
             /** Format: int64 */
             id?: number;
             /** @enum {string} */
-            kind?: "session.warning" | "session.expired" | "order.created";
+            kind?: "session.warning" | "session.expired" | "order.created" | "staff.call";
             payload?: {
                 [key: string]: unknown;
             };
@@ -2404,6 +2467,12 @@ export interface components {
             token: string;
         };
         CustomerSession: {
+            /** @description Calls still waiting, or acknowledged within the last minute (newest per reason) */
+            calls: {
+                /** @enum {string} */
+                reason: "staff" | "bill";
+                acknowledged: boolean;
+            }[];
             table_code: string;
             package_name: string;
             guest_total: number;
@@ -4713,6 +4782,93 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    callStaff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    reason: "staff" | "bill";
+                };
+            };
+        };
+        responses: {
+            /** @description The staff were called (or the call was already waiting) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listStaffCalls: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Waiting calls */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            session_id: string;
+                            table_code: string;
+                            /** @enum {string} */
+                            reason: "staff" | "bill";
+                            /** Format: date-time */
+                            created_at: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    acknowledgeStaffCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Acknowledged */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     createStaffWsTicket: {

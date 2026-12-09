@@ -65,11 +65,21 @@ const board = {
   ],
 };
 
+let waiting: {
+  id: string;
+  session_id: string;
+  table_code: string;
+  reason: string;
+  created_at: string;
+}[] = [];
+
 beforeEach(() => {
+  waiting = [];
   get.mockReset();
   post.mockReset();
   get.mockImplementation((async (path: string) => {
     if (path === "/pos/tables") return { data: { success: true, data: board } };
+    if (path === "/pos/staff-calls") return { data: { success: true, data: waiting } };
     if (path === "/admin/packages")
       return {
         data: {
@@ -146,6 +156,27 @@ describe("PosPage", () => {
     await user.click(await screen.findByRole("button", { name: "โต๊ะ B1 รอทำความสะอาด" }));
     expect(post).toHaveBeenCalledWith("/pos/tables/{id}/ready", { params: { path: { id: "t3" } } });
     expect(await screen.findByText("โต๊ะ B1 พร้อมใช้งานแล้ว")).toBeInTheDocument();
+  });
+
+  it("lists guests who are calling and acknowledges one", async () => {
+    permissions = ["sessions.read", "sessions.write"];
+    waiting = [{ id: "c1", session_id: "s2", table_code: "A2", reason: "staff", created_at: now }];
+    post.mockResolvedValue({} as never);
+    const user = userEvent.setup();
+    render(<PosPage />);
+    expect(await screen.findByLabelText("ลูกค้าเรียก")).toHaveTextContent("โต๊ะ A2 เรียกพนักงาน");
+    await user.click(screen.getByRole("button", { name: "รับทราบ" }));
+    expect(post).toHaveBeenCalledWith("/pos/staff-calls/{id}/acknowledge", {
+      params: { path: { id: "c1" } },
+    });
+  });
+
+  it("does not offer to acknowledge without sessions.write", async () => {
+    permissions = ["sessions.read"];
+    waiting = [{ id: "c1", session_id: "s2", table_code: "A2", reason: "bill", created_at: now }];
+    render(<PosPage />);
+    expect(await screen.findByLabelText("ลูกค้าเรียก")).toHaveTextContent("โต๊ะ A2 ขอเช็คบิล");
+    expect(screen.queryByRole("button", { name: "รับทราบ" })).not.toBeInTheDocument();
   });
 
   it("refuses to render without sessions.read", () => {

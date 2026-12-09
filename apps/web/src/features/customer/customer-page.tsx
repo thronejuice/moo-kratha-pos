@@ -26,6 +26,7 @@ import { CartView } from "./cart-view";
 import { customerError, customerErrorCode } from "./messages";
 import { MenuList } from "./menu-list";
 import { OrdersView } from "./orders-view";
+import { CallStaff } from "./call-staff";
 import { PushPrompt } from "./push-prompt";
 
 type CustomerSession = components["schemas"]["CustomerSession"];
@@ -234,6 +235,12 @@ export function CustomerPage() {
     void refresh();
   }
 
+  async function call(reason: "staff" | "bill") {
+    const { error } = await customerApi.POST("/customer/calls", { body: { reason } });
+    setNotice(error ? customerError(error) : "แจ้งพนักงานแล้ว");
+    void refresh();
+  }
+
   const warn = status === "warning" || (status === "occupied" && left <= 600);
   return (
     <Screen>
@@ -251,6 +258,7 @@ export function CustomerPage() {
           {expired ? "หมดเวลาแล้ว" : `เหลือ ${formatCountdown(left)}`}
         </p>
         <PushPrompt key={sessionId} />
+        <CallStaff calls={session.calls} onCall={(r) => void call(r)} />
         <div role="tablist" aria-label="ส่วนของหน้า" className="grid grid-cols-3 gap-1">
           {(
             [

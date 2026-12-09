@@ -3,6 +3,7 @@ const PATTERNS = {
   "order.created": [880],
   "session.warning": [660, 660],
   "session.expired": [440, 440, 440],
+  "staff.call": [1175, 988, 1175],
 };
 
 export type Kind = keyof typeof PATTERNS;
