@@ -43,18 +43,15 @@ function BranchChecks({
             type="checkbox"
             checked={value.includes(b.id)}
             onChange={(e) =>
-              onChange(
-                branches
-                  .map((x) => x.id)
-                  .filter((id) => (id === b.id ? e.target.checked : value.includes(id))),
-              )
+              // Keep the existing order so the home branch (the first) does not change by accident.
+              onChange(e.target.checked ? [...value, b.id] : value.filter((id) => id !== b.id))
             }
           />
           {b.name}
         </label>
       ))}
       <p className="text-muted-foreground text-xs">
-        สาขาแรกในรายการที่เลือกคือสาขาหลัก เจ้าของและผู้ดูแลเข้าได้ทุกสาขาเสมอ
+        สาขาแรกที่เลือกคือสาขาหลัก เจ้าของและผู้ดูแลเข้าได้ทุกสาขาเสมอ
       </p>
     </fieldset>
   );

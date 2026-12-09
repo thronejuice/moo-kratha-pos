@@ -5,24 +5,18 @@ import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/features/users/native-select";
-import { api } from "@/lib/api-client";
-import { errorMessage } from "@/lib/api-errors";
 import type { components } from "@/lib/api/schema";
-import { setSession } from "@/lib/auth/session";
+import { selectBranchSession } from "@/lib/auth/session";
 
 type BranchRef = components["schemas"]["BranchRef"];
 
 /** Set once the person has chosen a branch in this browser tab, so the picker is not shown again. */
 export const BRANCH_CHOSEN_KEY = "mkp-branch-chosen";
 
-/**
- * Moves the session to another branch and reloads the page, so screens and sockets start clean in that branch.
- * Returns an error message, or null when the reload has been started.
- */
+/** Moves the session to another branch and reloads, so screens and sockets start clean in that branch. */
 async function chooseBranch(branchId: string): Promise<string | null> {
-  const { data, error } = await api.POST("/auth/select-branch", { body: { branch_id: branchId } });
-  if (!data) return errorMessage(error);
-  setSession(data.data.access_token, data.data.user);
+  const message = await selectBranchSession(branchId);
+  if (message) return message;
   sessionStorage.setItem(BRANCH_CHOSEN_KEY, "1");
   window.location.reload();
   return null;

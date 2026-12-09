@@ -7,6 +7,7 @@ import {
   getState,
   refreshSession,
   resetSession,
+  selectBranchSession,
   setSession,
 } from "./session";
 
@@ -133,5 +134,60 @@ describe("refreshSession", () => {
     fetchMock.mockRejectedValue(new TypeError("offline"));
     expect(await refreshSession()).toBe(false);
     expect(getState().status).toBe("authenticated");
+  });
+});
+
+describe("branches", () => {
+  const other = {
+    ...user,
+    branch: { id: "b2", name: "สาขา 2" },
+    branches: [...user.branches, { id: "b2", name: "สาขา 2" }],
+  };
+
+  it("reloads the page when a silent refresh lands in another branch", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    setSession("old", user);
+    fetchMock.mockResolvedValueOnce(json(200, { data: { access_token: "new", user: other } }));
+    await refreshSession();
+    expect(reload).toHaveBeenCalled();
+  });
+
+  it("does not reload when the branch is unchanged", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    setSession("old", user);
+    fetchMock.mockResolvedValueOnce(refreshOk("new"));
+    await refreshSession();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("selects a branch after an in-flight refresh instead of racing it", async () => {
+    setSession("old", user);
+    let finishRefresh!: (r: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => (finishRefresh = r)));
+    const refresh = refreshSession();
+    fetchMock.mockResolvedValueOnce(json(200, { data: { access_token: "picked", user: other } }));
+    const select = selectBranchSession("b2");
+    await Promise.resolve();
+    expect(fetchMock).toHaveBeenCalledTimes(1); // the select has not been sent yet
+    finishRefresh(refreshOk("refreshed"));
+    await refresh;
+    expect(await select).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(getAccessToken()).toBe("picked");
+    expect(getState().user?.branch.id).toBe("b2");
+  });
+
+  it("returns the server message when the branch is refused", async () => {
+    setSession("old", user);
+    fetchMock.mockResolvedValueOnce(
+      json(403, {
+        success: false,
+        error: { code: "BRANCH_FORBIDDEN", message: "You cannot enter that branch" },
+      }),
+    );
+    expect(await selectBranchSession("b9")).toBe("You cannot enter that branch");
+    expect(getAccessToken()).toBe("old");
   });
 });

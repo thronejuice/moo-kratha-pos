@@ -324,3 +324,29 @@ func TestBranchIDsNeedBranchesWrite(t *testing.T) {
 		t.Fatalf("assigning branches needs branches.write: %d %s", r.status, r.raw)
 	}
 }
+
+func TestSelectBranchNeedsYourOwnLiveRefreshCookie(t *testing.T) {
+	f := newFixture(t)
+	second := f.addBranch(t, "Second")
+	aName, aID := f.addUser(t, "cashier")
+	bName, bID := f.addUser(t, "cashier")
+	f.assignBranch(t, aID, second)
+	f.assignBranch(t, bID, second)
+	a := f.mustLogin(t, aName)
+	b := f.mustLogin(t, bName)
+
+	if r := f.selectBranch(t, a.token, second, b.refresh); r.status != 401 {
+		t.Fatalf("another user's refresh cookie must not be accepted: %d %s", r.status, r.raw)
+	}
+	if r := f.do(t, "POST", "/auth/select-branch", a.token, map[string]string{"branch_id": second.String()}); r.status != 401 {
+		t.Fatalf("no refresh cookie: %d", r.status)
+	}
+	// A rotated (revoked) cookie is refused.
+	r := f.selectBranch(t, a.token, second, a.refresh)
+	if r.status != 200 {
+		t.Fatalf("select: %d %s", r.status, r.raw)
+	}
+	if r := f.selectBranch(t, a.token, second, a.refresh); r.status != 401 {
+		t.Fatalf("a used refresh cookie must be refused: %d", r.status)
+	}
+}

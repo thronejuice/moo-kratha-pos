@@ -116,6 +116,32 @@ describe("UsersPage", () => {
     );
   });
 
+  it("keeps the home branch first when another branch is added", async () => {
+    permissions = ["users.read", "users.write", "roles.read", "branches.write"];
+    myRole = "owner";
+    const base = get.getMockImplementation()!;
+    get.mockImplementation((async (path: string) => {
+      if (path === "/admin/users")
+        return {
+          data: {
+            success: true,
+            data: [{ ...users[1], is_active: true, branches: [{ id: "b2", name: "สาขาอารีย์" }] }],
+            meta: { total: 1, limit: 20, offset: 0 },
+          },
+        };
+      return (base as unknown as (p: string) => unknown)(path);
+    }) as never);
+    vi.mocked(api.PATCH).mockResolvedValue({ data: { success: true, data: users[1] } } as never);
+    render(<UsersPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "แก้ไข" }));
+    await userEvent.click(await screen.findByLabelText("สาขาสยาม"));
+    await userEvent.click(screen.getByRole("button", { name: "บันทึก" }));
+    expect(api.PATCH).toHaveBeenCalledWith(
+      "/admin/users/{id}",
+      expect.objectContaining({ body: { branch_ids: ["b2", "b1"] } }),
+    );
+  });
+
   it("is read-only without users.write", async () => {
     permissions = ["users.read"];
     render(<UsersPage />);
