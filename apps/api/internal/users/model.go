@@ -62,6 +62,8 @@ type View struct {
 	LockedUntil *time.Time `json:"locked_until,omitempty"`
 	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
 	CreatedAt   time.Time  `json:"created_at"`
+	// Branches the user may enter besides what their role grants (the first is the home branch).
+	Branches []BranchView `json:"branches"`
 }
 
 // Auditable is the snapshot of a user written to audit logs (no secrets).

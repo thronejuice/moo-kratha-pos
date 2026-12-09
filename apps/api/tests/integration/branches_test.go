@@ -205,3 +205,122 @@ func TestRemovedBranchFallsBackHome(t *testing.T) {
 		t.Fatalf("refresh must fall back to the home branch, got %v", cur)
 	}
 }
+
+type branchBody struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func TestBranchCrud(t *testing.T) {
+	f := newFixture(t)
+	other := newFixture(t)
+	foreign := other.addBranch(t, "Foreign")
+	ownerName, _ := f.addUser(t, "owner")
+	cashierName, _ := f.addUser(t, "cashier")
+	owner := f.mustLogin(t, ownerName)
+	cashier := f.mustLogin(t, cashierName)
+
+	r := f.do(t, "POST", "/admin/branches", owner.token, map[string]string{"name": "สาขา 2"})
+	if r.status != 201 {
+		t.Fatalf("create: %d %s", r.status, r.raw)
+	}
+	var created branchBody
+	must(t, json.Unmarshal(r.env.Data, &created))
+	if r := f.do(t, "PATCH", "/admin/branches/"+created.ID, owner.token, map[string]string{"name": "สาขาใหม่"}); r.status != 200 {
+		t.Fatalf("rename: %d %s", r.status, r.raw)
+	}
+	r = f.do(t, "GET", "/admin/branches", owner.token, nil)
+	var list []branchBody
+	must(t, json.Unmarshal(r.env.Data, &list))
+	if len(list) != 2 {
+		t.Fatalf("list must show this restaurant's two branches: %+v", list)
+	}
+	if r := f.do(t, "PATCH", "/admin/branches/"+foreign.String(), owner.token, map[string]string{"name": "x"}); r.status != 404 {
+		t.Fatalf("foreign branch: %d", r.status)
+	}
+	if r := f.do(t, "POST", "/admin/branches", owner.token, map[string]string{"name": " "}); r.status != 400 {
+		t.Fatalf("empty name: %d", r.status)
+	}
+	for _, c := range []struct{ method, path string }{{"GET", "/admin/branches"}, {"POST", "/admin/branches"}} {
+		if r := f.do(t, c.method, c.path, cashier.token, map[string]string{"name": "x"}); r.status != 403 {
+			t.Fatalf("cashier %s %s: %d", c.method, c.path, r.status)
+		}
+	}
+}
+
+func TestUsersAreAssignedToBranches(t *testing.T) {
+	f := newFixture(t)
+	other := newFixture(t)
+	foreign := other.addBranch(t, "Foreign")
+	second := f.addBranch(t, "Second")
+	ownerName, _ := f.addUser(t, "owner")
+	owner := f.mustLogin(t, ownerName)
+
+	create := func(branches []uuid.UUID) response {
+		return f.do(t, "POST", "/admin/users", owner.token, map[string]any{
+			"username": randomName("b"), "display_name": "Nok", "password": testPassword, "role_id": f.roles["cashier"], "branch_ids": branches,
+		})
+	}
+	r := create([]uuid.UUID{second, f.branchID})
+	if r.status != 201 {
+		t.Fatalf("create: %d %s", r.status, r.raw)
+	}
+	var u struct {
+		ID       string       `json:"id"`
+		Branches []branchBody `json:"branches"`
+	}
+	must(t, json.Unmarshal(r.env.Data, &u))
+	if len(u.Branches) != 2 {
+		t.Fatalf("both branches must be listed: %+v", u.Branches)
+	}
+	uid := uuid.MustParse(u.ID)
+	store := users.NewStore(f.db)
+	if p, err := store.LoadPrincipal(context.Background(), uid); err != nil || p.BranchID != second {
+		t.Fatalf("the first id is the home branch: %v %+v", err, p)
+	}
+
+	if r := create([]uuid.UUID{foreign}); r.status != 400 {
+		t.Fatalf("foreign branch must be refused: %d %s", r.status, r.raw)
+	}
+	if r := create([]uuid.UUID{}); r.status != 201 {
+		t.Fatalf("no list = the actor's branch: %d %s", r.status, r.raw)
+	}
+
+	if r := f.do(t, "PATCH", "/admin/users/"+u.ID, owner.token, map[string]any{"branch_ids": []uuid.UUID{f.branchID}}); r.status != 200 {
+		t.Fatalf("patch: %d %s", r.status, r.raw)
+	}
+	got, err := store.BranchesFor(context.Background(), uid, f.restaurantID, false)
+	must(t, err)
+	if len(got) != 1 || got[0].ID != f.branchID {
+		t.Fatalf("only the first branch must remain: %+v", got)
+	}
+	if r := f.do(t, "PATCH", "/admin/users/"+u.ID, owner.token, map[string]any{"branch_ids": []uuid.UUID{}}); r.status != 400 {
+		t.Fatalf("empty list: %d", r.status)
+	}
+	if r := f.do(t, "PATCH", "/admin/users/"+u.ID, owner.token, map[string]any{"branch_ids": []uuid.UUID{foreign}}); r.status != 400 {
+		t.Fatalf("foreign branch on patch: %d", r.status)
+	}
+	before := len(got)
+	got, _ = store.BranchesFor(context.Background(), uid, f.restaurantID, false)
+	if len(got) != before {
+		t.Fatal("refused updates must change nothing")
+	}
+}
+
+func TestBranchIDsNeedBranchesWrite(t *testing.T) {
+	f := newFixture(t)
+	second := f.addBranch(t, "Second")
+	// A role with users.write but not branches.write: grant it to the manager for this test only.
+	must(t, f.db.Exec(`INSERT INTO role_permissions (role_id, permission_code) VALUES (?, 'users.write') ON CONFLICT DO NOTHING`, f.roles["manager"]).Error)
+	t.Cleanup(func() {
+		_ = f.db.Exec(`DELETE FROM role_permissions WHERE role_id = ? AND permission_code = 'users.write'`, f.roles["manager"]).Error
+	})
+	name, _ := f.addUser(t, "manager")
+	m := f.mustLogin(t, name)
+	r := f.do(t, "POST", "/admin/users", m.token, map[string]any{
+		"username": randomName("b"), "display_name": "Nok", "password": testPassword, "role_id": f.roles["staff"], "branch_ids": []uuid.UUID{second},
+	})
+	if r.status != 403 {
+		t.Fatalf("assigning branches needs branches.write: %d %s", r.status, r.raw)
+	}
+}

@@ -107,14 +107,48 @@ func (s *Store) List(ctx context.Context, restaurantID uuid.UUID, f ListFilter) 
 		return nil, 0, fmt.Errorf("list users: %w", err)
 	}
 	views := make([]View, len(rows))
+	ids := make([]uuid.UUID, len(rows))
 	for i, r := range rows {
-		views[i] = r.view()
+		views[i], ids[i] = r.view(), r.ID
+	}
+	assigned, err := s.assignedBranches(ctx, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range views {
+		views[i].Branches = assigned[views[i].ID]
 	}
 	return views, total, nil
 }
 
 func escapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}
+
+// assignedBranches maps user id to the branches they are assigned: the home branch first, then the extra ones.
+func (s *Store) assignedBranches(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID][]BranchView, error) {
+	out := map[uuid.UUID][]BranchView{}
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		UserID uuid.UUID
+		ID     uuid.UUID
+		Name   string
+	}
+	err := s.db.WithContext(ctx).Raw(`
+		SELECT u.id AS user_id, b.id, b.name, 0 AS home FROM users u JOIN branches b ON b.id = u.branch_id WHERE u.id IN ?
+		UNION ALL
+		SELECT ub.user_id, b.id, b.name, 1 FROM user_branches ub JOIN branches b ON b.id = ub.branch_id
+		 WHERE ub.user_id IN ? AND b.id <> (SELECT branch_id FROM users WHERE id = ub.user_id)
+		ORDER BY user_id, home, name`, userIDs, userIDs).Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("assigned branches: %w", err)
+	}
+	for _, r := range rows {
+		out[r.UserID] = append(out[r.UserID], BranchView{ID: r.ID, Name: r.Name})
+	}
+	return out, nil
 }
 
 // ListRoles returns all roles ordered by privilege.

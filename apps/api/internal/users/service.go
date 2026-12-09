@@ -58,6 +58,7 @@ type CreateInput struct {
 	DisplayName string
 	Password    string
 	RoleID      uuid.UUID
+	BranchIDs   []uuid.UUID
 }
 
 // Create adds a staff user in the actor's restaurant and branch.
@@ -80,9 +81,16 @@ func (s *Service) Create(ctx context.Context, actor *authz.Principal, in CreateI
 	if err != nil {
 		return nil, err
 	}
+	home := actor.BranchID
+	if len(in.BranchIDs) > 0 {
+		if err := checkBranchIDs(ctx, s.db, actor, in.BranchIDs); err != nil {
+			return nil, err
+		}
+		home = in.BranchIDs[0]
+	}
 
 	user := User{
-		ID: id.New(), RestaurantID: actor.RestaurantID, BranchID: actor.BranchID,
+		ID: id.New(), RestaurantID: actor.RestaurantID, BranchID: home,
 		Username: strings.ToLower(strings.TrimSpace(in.Username)), DisplayName: strings.TrimSpace(in.DisplayName),
 		PasswordHash: hash, IsActive: true,
 	}
@@ -92,6 +100,11 @@ func (s *Service) Create(ctx context.Context, actor *authz.Principal, in CreateI
 		}
 		if err := tx.Create(&UserRole{UserID: user.ID, RoleID: role.ID}).Error; err != nil {
 			return err
+		}
+		if len(in.BranchIDs) > 1 {
+			if err := replaceBranches(tx, user.ID, in.BranchIDs); err != nil {
+				return err
+			}
 		}
 		return audit.Record(ctx, tx, audit.Entry{
 			RestaurantID: actor.RestaurantID, BranchID: &actor.BranchID, ActorUserID: &actor.UserID,
@@ -117,6 +130,11 @@ func (s *Service) get(ctx context.Context, restaurantID, userID uuid.UUID) (*Vie
 		return nil, err
 	}
 	v := row.view()
+	assigned, err := NewStore(s.db).assignedBranches(ctx, []uuid.UUID{userID})
+	if err != nil {
+		return nil, err
+	}
+	v.Branches = assigned[userID]
 	return &v, nil
 }
 
@@ -135,10 +153,16 @@ type UpdateInput struct {
 	DisplayName *string
 	RoleID      *uuid.UUID
 	IsActive    *bool
+	BranchIDs   *[]uuid.UUID
 }
 
 // Update changes display name, role and/or active status.
 func (s *Service) Update(ctx context.Context, actor *authz.Principal, userID uuid.UUID, in UpdateInput, meta audit.Meta) (*View, error) {
+	if in.BranchIDs != nil {
+		if err := checkBranchIDs(ctx, s.db, actor, *in.BranchIDs); err != nil {
+			return nil, err
+		}
+	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		store := NewStore(tx)
 		// Lock the target row so concurrent updates (e.g. two owners demoting each other) serialize.
@@ -212,6 +236,18 @@ func (s *Service) Update(ctx context.Context, actor *authz.Principal, userID uui
 				return err
 			}
 		}
+		if in.BranchIDs != nil {
+			if err := replaceBranches(tx, userID, *in.BranchIDs); err != nil {
+				return err
+			}
+			if err := audit.Record(ctx, tx, audit.Entry{
+				RestaurantID: actor.RestaurantID, BranchID: &actor.BranchID, ActorUserID: &actor.UserID,
+				Action: "user.branches", EntityType: "user", EntityID: userID.String(),
+				After: map[string]any{"branch_ids": *in.BranchIDs}, Meta: meta,
+			}); err != nil {
+				return err
+			}
+		}
 		return audit.Record(ctx, tx, audit.Entry{
 			RestaurantID: actor.RestaurantID, BranchID: &actor.BranchID, ActorUserID: &actor.UserID,
 			Action: "user.update", EntityType: "user", EntityID: userID.String(),
@@ -277,6 +313,47 @@ func temporaryPassword() (string, error) {
 		out[i] = alphabet[n.Int64()]
 	}
 	return string(out), nil
+}
+
+// checkBranchIDs requires branches.write and that every id is a distinct branch of the actor's restaurant.
+func checkBranchIDs(ctx context.Context, db *gorm.DB, actor *authz.Principal, ids []uuid.UUID) error {
+	if !actor.Has("branches.write") {
+		return httpx.NewError(fiber.StatusForbidden, "FORBIDDEN", "Assigning branches needs the branches.write permission")
+	}
+	if len(ids) == 0 {
+		return httpx.NewError(fiber.StatusBadRequest, "INVALID_BRANCH", "Choose at least one branch")
+	}
+	seen := map[uuid.UUID]bool{}
+	for _, id := range ids {
+		if seen[id] {
+			return httpx.NewError(fiber.StatusBadRequest, "INVALID_BRANCH", "A branch is listed twice")
+		}
+		seen[id] = true
+	}
+	var n int64
+	if err := db.WithContext(ctx).Table("branches").Where("restaurant_id = ? AND id IN ?", actor.RestaurantID, ids).Count(&n).Error; err != nil {
+		return fmt.Errorf("check branches: %w", err)
+	}
+	if int(n) != len(ids) {
+		return httpx.NewError(fiber.StatusBadRequest, "INVALID_BRANCH", "Branch does not exist")
+	}
+	return nil
+}
+
+// replaceBranches makes ids the user's branches: the first becomes the home branch, the rest are extra rows.
+func replaceBranches(tx *gorm.DB, userID uuid.UUID, ids []uuid.UUID) error {
+	if err := tx.Model(&User{}).Where("id = ?", userID).Update("branch_id", ids[0]).Error; err != nil {
+		return err
+	}
+	if err := tx.Exec(`DELETE FROM user_branches WHERE user_id = ?`, userID).Error; err != nil {
+		return err
+	}
+	for _, b := range ids[1:] {
+		if err := tx.Exec(`INSERT INTO user_branches (user_id, branch_id) VALUES (?, ?)`, userID, b).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func revokeAllRefreshTokens(tx *gorm.DB, userID uuid.UUID) error {
