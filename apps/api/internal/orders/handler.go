@@ -91,9 +91,22 @@ func (h *Handler) create(c fiber.Ctx) error {
 	for i, it := range req.Items {
 		in.Items[i] = ItemInput(it)
 	}
-	o, err := h.svc.Create(c.Context(), p, sid, in, audit.MetaFrom(c))
+	// Optional: a screen that sends one makes a retry after a dropped connection safe.
+	var key *uuid.UUID
+	if raw := c.Get("Idempotency-Key"); raw != "" {
+		k, err := uuid.Parse(raw)
+		if err != nil {
+			return httpx.NewError(fiber.StatusBadRequest, "VALIDATION_ERROR", "Idempotency-Key must be a UUID")
+		}
+		key = &k
+	}
+	o, replayed, err := h.svc.Create(c.Context(), p, sid, key, in, audit.MetaFrom(c))
 	if err != nil {
 		return err
+	}
+	if replayed {
+		c.Set("Idempotent-Replayed", "true")
+		return httpx.OK(c, fiber.StatusOK, o)
 	}
 	return httpx.OK(c, fiber.StatusCreated, o)
 }

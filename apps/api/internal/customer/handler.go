@@ -68,16 +68,27 @@ func (h *Handler) RegisterPublic(r fiber.Router) {
 			return httpx.Fail(c, fiber.StatusTooManyRequests, "RATE_LIMITED", "Too many attempts, please wait a minute")
 		},
 	})
+	// Counted per table session, not per IP: the whole shop shares one address. Runs after authenticate.
+	perSession := func() fiber.Handler {
+		return limiter.New(limiter.Config{
+			Max:          20,
+			Expiration:   time.Minute,
+			KeyGenerator: func(c fiber.Ctx) string { return current(c).ID.String() },
+			LimitReached: func(c fiber.Ctx) error {
+				return httpx.Fail(c, fiber.StatusTooManyRequests, "RATE_LIMITED", "Too many attempts, please wait a minute")
+			},
+		})
+	}
 	g := r.Group("/customer")
 	g.Post("/resolve", resolveLimit, h.resolve)
 	g.Get("/session", h.authenticate, h.session)
 	g.Get("/menu", h.authenticate, h.menu)
 	g.Get("/orders", h.authenticate, h.orders)
-	g.Post("/orders", h.authenticate, h.submit)
+	g.Post("/orders", h.authenticate, perSession(), h.submit)
 	g.Post("/order-items/:id/cancel", h.authenticate, h.cancel)
 	g.Post("/ws-ticket", h.authenticate, h.wsTicket)
 	g.Get("/push", h.authenticate, h.pushInfo)
-	g.Post("/push", h.authenticate, h.pushSubscribe)
+	g.Post("/push", h.authenticate, perSession(), h.pushSubscribe)
 }
 
 // RegisterAdmin mounts the staff routes on the authenticated /admin group.

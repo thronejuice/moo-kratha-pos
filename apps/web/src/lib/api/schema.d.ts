@@ -852,7 +852,7 @@ export interface paths {
         put?: never;
         /**
          * Place an order for an active session (permission orders.write)
-         * @description Included items must belong to the session package (ITEM_NOT_IN_PACKAGE). After the session expires only users with orders.cancel can still order (SESSION_EXPIRED). Name and price are frozen on each item.
+         * @description Included items must belong to the session package (ITEM_NOT_IN_PACKAGE). After the session expires only users with orders.cancel can still order (SESSION_EXPIRED). Name and price are frozen on each item. With an Idempotency-Key header a repeat of the same basket returns the first order (200, Idempotent-Replayed) and creates nothing.
          */
         post: operations["createOrder"];
         delete?: never;
@@ -4133,7 +4133,9 @@ export interface operations {
     createOrder: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: components["parameters"]["Id"];
             };
@@ -4145,6 +4147,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Repeat of an order already placed with this key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderResponse"];
+                };
+            };
             /** @description OK */
             201: {
                 headers: {
@@ -4159,6 +4170,7 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     getSessionBill: {

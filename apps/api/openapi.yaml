@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.15.0
+  version: 0.16.0
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
@@ -1155,19 +1155,27 @@ paths:
       operationId: createOrder
       summary: Place an order for an active session (permission orders.write)
       tags: [pos]
-      description: "Included items must belong to the session package (ITEM_NOT_IN_PACKAGE). After the session expires only users with orders.cancel can still order (SESSION_EXPIRED). Name and price are frozen on each item."
+      description: "Included items must belong to the session package (ITEM_NOT_IN_PACKAGE). After the session expires only users with orders.cancel can still order (SESSION_EXPIRED). Name and price are frozen on each item. With an Idempotency-Key header a repeat of the same basket returns the first order (200, Idempotent-Replayed) and creates nothing."
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, schema: { type: string, format: uuid } }
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: "#/components/schemas/CreateOrderRequest" }
       responses:
+        "200":
+          description: Repeat of an order already placed with this key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderResponse" }
         "201":
           description: OK
           content:
             application/json:
               schema: { $ref: "#/components/schemas/OrderResponse" }
         "400": { $ref: "#/components/responses/ValidationError" }
+        "422": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
