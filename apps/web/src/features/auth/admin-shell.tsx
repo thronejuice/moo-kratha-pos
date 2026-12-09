@@ -44,6 +44,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col">
+      <a
+        href="#main"
+        className="bg-background sr-only rounded-md border px-3 py-2 focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 print:hidden"
+      >
+        ข้ามไปเนื้อหา
+      </a>
       <header className="flex flex-wrap items-center gap-4 border-b px-6 py-3 print:hidden">
         <Link href="/admin" className="font-semibold">
           Moo Kratha POS
@@ -82,7 +88,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           ออกจากระบบ
         </Button>
       </header>
-      <main className="flex-1 p-6 print:p-0">{children}</main>
+      <main id="main" tabIndex={-1} className="flex-1 p-6 outline-none print:p-0">
+        {children}
+      </main>
     </div>
   );
 }

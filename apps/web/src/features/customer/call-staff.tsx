@@ -26,6 +26,7 @@ export function CallStaff({
           <Button
             key={b.reason}
             variant="outline"
+            className="h-auto min-h-10 py-1.5 whitespace-normal"
             disabled={call !== undefined}
             onClick={() => onCall(b.reason)}
           >
