@@ -61,3 +61,8 @@ notifications until Phase 5, and the reload already restores the state.
   timeouts do not apply to the upgraded connection (a test holds a socket for 12 s). nginx passes the `Upgrade`
   headers for `/api/v1/ws` and reads for up to an hour.
 - The `/monitor` page, sound, Web Push and the history UI belong to Phase 5; Phase 4 provides the room and the events.
+
+## Browser tests
+`apps/e2e/tests/realtime.spec.ts` runs against the real stack: the table board updates through the socket (within
+3 s, while polling is at 30 s), falls back to the 5 s poll when the socket is cut, takes it up again; the guest page
+follows an order the same way, and both receive the time warning (a 15 minute package warned at 14 minutes left).
