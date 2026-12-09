@@ -1,0 +1,9 @@
+# Adds HTTPS on top of docker-compose.yml. Needs infra/nginx/certs/{cert,key}.pem (see README).
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+services:
+  nginx:
+    ports:
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./infra/nginx/https.conf:/etc/nginx/conf.d/https.conf:ro
+      - ./infra/nginx/certs:/etc/nginx/certs:ro

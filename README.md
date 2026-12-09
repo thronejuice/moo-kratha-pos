@@ -109,6 +109,15 @@ pnpm dev                          # http://localhost:3000 (proxy /api -> :8081)
 docker compose up -d --build      # http://localhost
 ```
 
+## HTTPS สำหรับมือถือ (Web Push)
+
+Web Push ใช้ได้บน `http://localhost` หรือ HTTPS เท่านั้น มือถือในวง LAN จึงต้องใช้ HTTPS:
+
+1. ติดตั้ง [mkcert](https://github.com/FiloSottile/mkcert) รัน `mkcert -install` แล้วติดตั้ง CA (`mkcert -CAROOT`) บนมือถือ
+2. สร้างใบรับรอง (แทน IP ด้วยของเครื่องคุณ): `mkcert -cert-file infra/nginx/certs/cert.pem -key-file infra/nginx/certs/key.pem 192.168.1.10 localhost`
+3. ตั้ง `VAPID_*` ใน `.env` (สร้าง key: `cd apps/api && go run ./cmd/vapid-keys`)
+4. `docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build`
+
 ## คำสั่งตรวจคุณภาพ
 
 | งาน | API (`apps/api`) | Web (`apps/web`) |

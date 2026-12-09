@@ -25,6 +25,7 @@ import { CartView } from "./cart-view";
 import { customerError, customerErrorCode } from "./messages";
 import { MenuList } from "./menu-list";
 import { OrdersView } from "./orders-view";
+import { PushPrompt } from "./push-prompt";
 
 type CustomerSession = components["schemas"]["CustomerSession"];
 type Category = components["schemas"]["CustomerMenuCategory"];
@@ -249,6 +250,7 @@ export function CustomerPage() {
         >
           {expired ? "หมดเวลาแล้ว" : `เหลือ ${formatCountdown(left)}`}
         </p>
+        <PushPrompt key={sessionId} />
         <div role="tablist" aria-label="ส่วนของหน้า" className="grid grid-cols-3 gap-1">
           {(
             [
