@@ -47,6 +47,7 @@ function RestaurantForm({
   const [vat, setVat] = useState(String(value.vat_rate));
   const [service, setService] = useState(String(value.service_charge_rate));
   const [rounding, setRounding] = useState<string>(value.rounding_mode);
+  const [cleaning, setCleaning] = useState(value.require_cleaning);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -72,6 +73,7 @@ function RestaurantForm({
         vat_rate: vatRate,
         service_charge_rate: serviceRate,
         rounding_mode: rounding as "none" | "baht",
+        require_cleaning: cleaning,
       },
     });
     setBusy(false);
@@ -121,6 +123,15 @@ function RestaurantForm({
           <option value="baht">ปัดเป็นบาท</option>
         </NativeSelect>
       </Field>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={cleaning}
+          onChange={(e) => setCleaning(e.target.checked)}
+          disabled={!canWrite}
+        />
+        หลังปิดโต๊ะให้รอทำความสะอาดก่อนเปิดโต๊ะใหม่
+      </label>
       {canWrite && (
         <Button type="submit" disabled={busy} className="self-start">
           {busy ? "กำลังบันทึก…" : "บันทึก"}

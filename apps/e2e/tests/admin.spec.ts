@@ -47,8 +47,14 @@ test("anonymous visitors are sent to the login page, and bad passwords are refus
   await anon.close();
 });
 
-test("the owner signs in, lands on the users page, and keeps the session across a reload", async () => {
+test("the owner signs in, lands on the table board, and keeps the session across a reload", async () => {
   await login(page, OWNER_USER, ownerPassword());
+  await expect(page).toHaveURL(/\/admin\/pos/);
+  await expect(page.getByRole("heading", { name: "โต๊ะ", level: 1 })).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "เมนูหลัก" })
+    .getByRole("link", { name: "ผู้ใช้งาน" })
+    .click();
   await expect(page).toHaveURL(/\/admin\/users/);
   await expect(
     page.getByRole("heading", { name: "ผู้ใช้งาน", level: 1 }),
@@ -386,7 +392,7 @@ test("a cashier sees only what the role allows", async ({ browser }) => {
   await expect(cashier).toHaveURL(/\/admin/);
 
   const nav = cashier.getByRole("navigation", { name: "เมนูหลัก" });
-  for (const allowed of ["เมนูอาหาร", "แพ็กเกจ", "คำนวณราคา", "โต๊ะและโซน"]) {
+  for (const allowed of ["โต๊ะ (POS)", "เมนูอาหาร", "แพ็กเกจ", "คำนวณราคา", "โต๊ะและโซน"]) {
     await expect(nav.getByRole("link", { name: allowed })).toBeVisible();
   }
   for (const hidden of ["ผู้ใช้งาน", "ตั้งค่าร้าน", "บันทึกการใช้งาน"]) {

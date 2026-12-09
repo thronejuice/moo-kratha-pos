@@ -10,6 +10,7 @@ import { ROLE_LABELS } from "@/lib/api-errors";
 import { useAuth } from "./auth-provider";
 
 const NAV = [
+  { href: "/admin/pos", label: "โต๊ะ (POS)", permission: "sessions.read" },
   { href: "/admin/users", label: "ผู้ใช้งาน", permission: "users.read" },
   { href: "/admin/menu", label: "เมนูอาหาร", permission: "menu.read" },
   { href: "/admin/packages", label: "แพ็กเกจ", permission: "packages.read" },
@@ -40,7 +41,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="flex flex-wrap items-center gap-4 border-b px-6 py-3">
-        <Link href="/admin/users" className="font-semibold">
+        <Link href="/admin" className="font-semibold">
           Moo Kratha POS
         </Link>
         <nav aria-label="เมนูหลัก" className="flex flex-1 gap-4 text-sm">

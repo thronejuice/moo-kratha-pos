@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.5.0
+  version: 0.6.0
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
@@ -19,6 +19,7 @@ tags:
   - name: floor
   - name: menu
   - name: packages
+  - name: pos
 security:
   - bearerAuth: []
 paths:
@@ -939,6 +940,196 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /pos/tables:
+    get:
+      operationId: getTableBoard
+      summary: Every table of the branch with its derived status (permission sessions.read)
+      tags: [pos]
+      description: |
+        Status is derived from the open session and the server clock: available, occupied, warning, expired,
+        payment_pending, cleaning or disabled. Nothing is stored for warning or expired.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DashboardResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /pos/tables/{id}/open:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: openTable
+      summary: Open a table by starting a dining session (permission sessions.write)
+      tags: [pos]
+      description: |
+        The server sets started_at and expires_at from the package duration. The package is fixed for the session.
+        Errors: TABLE_OCCUPIED, TABLE_DISABLED, TABLE_CLEANING (409), INVALID_PACKAGE and INVALID_GUEST_TYPE (400).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpenTableRequest" }
+      responses:
+        "201":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiningSessionResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /pos/tables/{id}/ready:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: markTableReady
+      summary: Finish cleaning so the table can be opened again (permission sessions.write)
+      tags: [pos]
+      description: TABLE_NOT_CLEANING (409) if the table is not waiting to be cleaned.
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /pos/sessions/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getSession
+      summary: Session detail with guests, extensions and moves (permission sessions.read)
+      tags: [pos]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiningSessionResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /pos/sessions/{id}/timer:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getSessionTimer
+      summary: Timer state from the server clock (permission sessions.read)
+      tags: [pos]
+      description: Browsers count down toward expires_at but the server decides when a session has expired.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TimerResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /pos/sessions/{id}/guests:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      operationId: setSessionGuests
+      summary: Replace the head counts of an open session (permission sessions.write)
+      tags: [pos]
+      description: Types not listed are removed. A type that stays keeps its original price percent. The time does not change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetGuestsRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiningSessionResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /pos/sessions/{id}/extend:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: extendSession
+      summary: Add 15, 30 or 60 minutes (permission sessions.extend)
+      tags: [pos]
+      description: The new end is counted from the later of the old end and now. SESSION_NOT_ACTIVE (409) unless the session is active.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExtendRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiningSessionResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /pos/sessions/{id}/move:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: moveSession
+      summary: Seat the session at another free table (permission sessions.write)
+      tags: [pos]
+      description: The old table goes to cleaning when restaurant.require_cleaning is true.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MoveRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiningSessionResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /pos/sessions/{id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: cancelSession
+      summary: Cancel an open session, for example one opened at the wrong table (permission sessions.cancel)
+      tags: [pos]
+      description: A reason is required. The table becomes available at once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CancelRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiningSessionResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -961,7 +1152,7 @@ components:
       schema: { type: integer, minimum: 0, default: 0 }
   responses:
     Error:
-      description: Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT, PACKAGE_NOT_FOUND, PACKAGE_NAME_TAKEN, PACKAGE_IN_USE, GUEST_TYPE_NOT_FOUND, GUEST_TYPE_NAME_TAKEN, GUEST_TYPE_IN_USE, HEIGHT_RANGE_OVERLAP.
+      description: Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT, PACKAGE_NOT_FOUND, PACKAGE_NAME_TAKEN, PACKAGE_IN_USE, GUEST_TYPE_NOT_FOUND, GUEST_TYPE_NAME_TAKEN, GUEST_TYPE_IN_USE, HEIGHT_RANGE_OVERLAP, SESSION_NOT_FOUND, SESSION_NOT_OPEN, SESSION_NOT_ACTIVE, TABLE_OCCUPIED, TABLE_DISABLED, TABLE_CLEANING, TABLE_NOT_CLEANING, INVALID_PACKAGE.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
@@ -1223,13 +1414,14 @@ components:
         is_active: { type: boolean }
     Restaurant:
       type: object
-      required: [id, name, vat_rate, service_charge_rate, rounding_mode, updated_at]
+      required: [id, name, vat_rate, service_charge_rate, rounding_mode, require_cleaning, updated_at]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         vat_rate: { type: number, minimum: 0, maximum: 100, description: Percent; prices already include VAT }
         service_charge_rate: { type: number, minimum: 0, maximum: 100, description: Percent }
         rounding_mode: { type: string, enum: [none, baht] }
+        require_cleaning: { type: boolean, description: A released table waits in cleaning until staff mark it ready }
         updated_at: { type: string, format: date-time }
     Branch:
       type: object
@@ -1240,6 +1432,169 @@ components:
         address: { type: string }
         phone: { type: string }
         updated_at: { type: string, format: date-time }
+    Guest:
+      type: object
+      required: [id, guest_type_id, type_name, price_percent, count]
+      properties:
+        id: { type: string, format: uuid }
+        guest_type_id: { type: string, format: uuid }
+        type_name: { type: string, description: Name frozen when the guest type was added }
+        price_percent: { type: number, description: Percent of the package price, frozen when added }
+        count: { type: integer, minimum: 1 }
+    SessionExtension:
+      type: object
+      required: [id, minutes, reason, previous_expires_at, new_expires_at, created_by, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        minutes: { type: integer }
+        reason: { type: string }
+        previous_expires_at: { type: string, format: date-time }
+        new_expires_at: { type: string, format: date-time }
+        created_by: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+    SessionMove:
+      type: object
+      required: [id, from_table_id, to_table_id, moved_by, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        from_table_id: { type: string, format: uuid }
+        to_table_id: { type: string, format: uuid }
+        moved_by: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+    DiningSession:
+      type: object
+      required: [id, table_id, session_number, package_id, package_name, package_price, started_at, duration_minutes, warning_offsets_minutes, expires_at, closed_at, status, cancel_reason, opened_by, closed_by, created_at, updated_at, guests, extensions, moves]
+      properties:
+        id: { type: string, format: uuid }
+        table_id: { type: string, format: uuid }
+        session_number: { type: string, description: "Per branch and day, e.g. S-20261206-0001" }
+        package_id: { type: string, format: uuid }
+        package_name: { type: string }
+        package_price: { type: number, description: Adult price frozen at opening }
+        started_at: { type: string, format: date-time }
+        duration_minutes: { type: integer }
+        warning_offsets_minutes: { type: array, items: { type: integer } }
+        expires_at: { type: string, format: date-time }
+        closed_at: { type: [string, "null"], format: date-time }
+        status: { type: string, enum: [active, payment_pending, completed, cancelled] }
+        cancel_reason: { type: [string, "null"] }
+        opened_by: { type: [string, "null"], format: uuid }
+        closed_by: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        guests: { type: array, items: { $ref: "#/components/schemas/Guest" } }
+        extensions: { type: array, items: { $ref: "#/components/schemas/SessionExtension" } }
+        moves: { type: array, items: { $ref: "#/components/schemas/SessionMove" } }
+    DiningSessionResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/DiningSession" }
+    Timer:
+      type: object
+      required: [session_id, status, server_time, started_at, expires_at, duration_minutes, remaining_seconds, overdue_seconds, warning_offsets_minutes, next_warning_at]
+      properties:
+        session_id: { type: string, format: uuid }
+        status: { type: string, enum: [occupied, warning, expired, payment_pending, completed, cancelled] }
+        server_time: { type: string, format: date-time }
+        started_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        duration_minutes: { type: integer }
+        remaining_seconds: { type: integer, minimum: 0 }
+        overdue_seconds: { type: integer, minimum: 0 }
+        warning_offsets_minutes: { type: array, items: { type: integer } }
+        next_warning_at: { type: [string, "null"], format: date-time }
+    TimerResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/Timer" }
+    TableCardSession:
+      type: object
+      required: [id, session_number, package_name, guest_total, started_at, expires_at, remaining_seconds]
+      properties:
+        id: { type: string, format: uuid }
+        session_number: { type: string }
+        package_name: { type: string }
+        guest_total: { type: integer }
+        started_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        remaining_seconds: { type: integer, minimum: 0 }
+    TableCard:
+      type: object
+      required: [id, code, seats, zone_id, status, cleaning_since, session]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        seats: { type: integer }
+        zone_id: { type: [string, "null"], format: uuid }
+        status: { type: string, enum: [available, occupied, warning, expired, payment_pending, cleaning, disabled] }
+        cleaning_since: { type: [string, "null"], format: date-time }
+        session:
+          oneOf:
+            - $ref: "#/components/schemas/TableCardSession"
+            - type: "null"
+    Dashboard:
+      type: object
+      required: [server_time, zones, tables]
+      properties:
+        server_time: { type: string, format: date-time }
+        zones:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+        tables: { type: array, items: { $ref: "#/components/schemas/TableCard" } }
+    DashboardResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/Dashboard" }
+    SessionGuestInput:
+      type: object
+      additionalProperties: false
+      required: [guest_type_id, count]
+      properties:
+        guest_type_id: { type: string, format: uuid }
+        count: { type: integer, minimum: 1, maximum: 500 }
+    OpenTableRequest:
+      type: object
+      additionalProperties: false
+      required: [package_id, guests]
+      properties:
+        package_id: { type: string, format: uuid }
+        guests: { type: array, minItems: 1, maxItems: 20, items: { $ref: "#/components/schemas/SessionGuestInput" } }
+    SetGuestsRequest:
+      type: object
+      additionalProperties: false
+      required: [guests]
+      properties:
+        guests: { type: array, minItems: 1, maxItems: 20, items: { $ref: "#/components/schemas/SessionGuestInput" } }
+    ExtendRequest:
+      type: object
+      additionalProperties: false
+      required: [minutes]
+      properties:
+        minutes: { type: integer, enum: [15, 30, 60] }
+        reason: { type: string, maxLength: 500 }
+    MoveRequest:
+      type: object
+      additionalProperties: false
+      required: [table_id]
+      properties:
+        table_id: { type: string, format: uuid }
+    CancelRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500 }
     Settings:
       type: object
       required: [restaurant, branch]
@@ -1260,6 +1615,7 @@ components:
         vat_rate: { type: number, minimum: 0, maximum: 100 }
         service_charge_rate: { type: number, minimum: 0, maximum: 100 }
         rounding_mode: { type: string, enum: [none, baht] }
+        require_cleaning: { type: boolean }
     UpdateBranchRequest:
       type: object
       additionalProperties: false
