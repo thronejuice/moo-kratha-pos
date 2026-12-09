@@ -48,6 +48,7 @@ func (h *Handler) Register(r fiber.Router) {
 	g.Post("/logout", h.logout)
 	g.Get("/me", h.authenticate(true), h.me)
 	g.Post("/change-password", h.authenticate(true), h.changePassword)
+	g.Post("/select-branch", h.Authenticate(), h.selectBranch)
 }
 
 // MeResponse describes the signed-in user.
@@ -57,20 +58,33 @@ type MeResponse struct {
 	DisplayName string         `json:"display_name"`
 	Role        users.RoleView `json:"role"`
 	Permissions []string       `json:"permissions"`
+	// Branch is where this session works; Branches lists every branch the user may switch to.
+	Branch   users.BranchView   `json:"branch"`
+	Branches []users.BranchView `json:"branches"`
 	// MustChangePassword: an admin reset the password; only /auth/me and /auth/change-password work until it changes.
 	MustChangePassword bool `json:"must_change_password"`
 }
 
-func meFrom(p *authz.Principal) MeResponse {
+func (h *Handler) meFrom(c fiber.Ctx, p *authz.Principal) (MeResponse, error) {
 	perms := p.Permissions
 	if perms == nil {
 		perms = []string{}
 	}
-	return MeResponse{
+	branches, err := h.store.BranchesFor(c.Context(), p.UserID, p.RestaurantID, p.Has("branches.all"))
+	if err != nil {
+		return MeResponse{}, err
+	}
+	current := users.BranchView{ID: p.BranchID}
+	for _, b := range branches {
+		if b.ID == p.BranchID {
+			current = b
+		}
+	}
+	return MeResponse{Branch: current, Branches: branches,
 		ID: p.UserID, Username: p.Username, DisplayName: p.DisplayName,
 		Role:        users.RoleView{ID: p.Role.ID, Code: p.Role.Code, Name: p.Role.Name},
 		Permissions: perms, MustChangePassword: p.MustChangePassword,
-	}
+	}, nil
 }
 
 // SessionResponse is the body of login and refresh.
@@ -87,9 +101,13 @@ func (h *Handler) writeSession(c fiber.Ctx, s *Session) error {
 		Expires: s.RefreshExpiresAt, HTTPOnly: true, Secure: h.cookieSecure, SameSite: "Strict",
 	})
 	c.Set(fiber.HeaderCacheControl, "no-store")
+	me, err := h.meFrom(c, s.Principal)
+	if err != nil {
+		return err
+	}
 	return httpx.OK(c, fiber.StatusOK, SessionResponse{
 		AccessToken: s.AccessToken, TokenType: "Bearer", ExpiresIn: int(s.AccessExpiresIn.Seconds()),
-		User: meFrom(s.Principal),
+		User: me,
 	})
 }
 
@@ -136,7 +154,28 @@ func (h *Handler) logout(c fiber.Ctx) error {
 
 func (h *Handler) me(c fiber.Ctx) error {
 	p, _ := authz.From(c)
-	return httpx.OK(c, fiber.StatusOK, meFrom(p))
+	me, err := h.meFrom(c, p)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(c, fiber.StatusOK, me)
+}
+
+type selectBranchRequest struct {
+	BranchID uuid.UUID `json:"branch_id" validate:"required"`
+}
+
+func (h *Handler) selectBranch(c fiber.Ctx) error {
+	p, _ := authz.From(c)
+	var req selectBranchRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		return err
+	}
+	s, err := h.svc.SelectBranch(c.Context(), c.Cookies(refreshCookieName), p.UserID, req.BranchID, audit.MetaFrom(c))
+	if err != nil {
+		return err
+	}
+	return h.writeSession(c, s)
 }
 
 type changePasswordRequest struct {
@@ -168,12 +207,12 @@ func (h *Handler) authenticate(allowPending bool) fiber.Handler {
 		if !found || !strings.EqualFold(scheme, "Bearer") || token == "" {
 			return httpx.Fail(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
 		}
-		userID, err := h.tokens.Parse(strings.TrimSpace(token))
+		userID, branchID, err := h.tokens.ParseWithBranch(strings.TrimSpace(token))
 		if err != nil {
 			return httpx.Fail(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
 		}
-		p, err := h.store.LoadPrincipal(c.Context(), userID)
-		if errors.Is(err, users.ErrNotFound) {
+		p, err := h.store.LoadPrincipalIn(c.Context(), userID, branchID)
+		if errors.Is(err, users.ErrNotFound) || errors.Is(err, users.ErrBranchForbidden) {
 			// Unknown or deactivated users lose access immediately, even with an unexpired token.
 			return httpx.Fail(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
 		}

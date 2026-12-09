@@ -10,12 +10,14 @@ import { ROLE_LABELS } from "@/lib/api-errors";
 import { retrySession } from "@/lib/auth/session";
 
 import { useAuth } from "./auth-provider";
+import { BRANCH_CHOSEN_KEY, BranchPicker, BranchSwitcher } from "./branch";
 
 const NAV = [
   { href: "/admin/pos", label: "โต๊ะ (POS)", permission: "sessions.read" },
   { href: "/monitor", label: "จอมอนิเตอร์", permission: "sessions.read" },
   { href: "/kitchen", label: "จอครัว", permission: "orders.read" },
   { href: "/admin/users", label: "ผู้ใช้งาน", permission: "users.read" },
+  { href: "/admin/branches", label: "สาขา", permission: "branches.read" },
   { href: "/admin/menu", label: "เมนูอาหาร", permission: "menu.read" },
   { href: "/admin/packages", label: "แพ็กเกจ", permission: "packages.read" },
   { href: "/admin/pricing", label: "คำนวณราคา", permission: "packages.read" },
@@ -59,6 +61,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const branches = user.branches;
+  const severalBranches = branches.length > 1;
+  // Someone who may work in several branches chooses one per browser session (not while forced to change password).
+  if (severalBranches && !mustChange && !sessionStorage.getItem(BRANCH_CHOSEN_KEY)) {
+    return <BranchPicker branches={branches} />;
+  }
+
   return (
     <div className="flex min-h-screen flex-col">
       <a
@@ -98,6 +107,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </Link>
           ))}
         </nav>
+        {severalBranches && !mustChange && (
+          <BranchSwitcher branches={branches} current={user.branch.id} />
+        )}
+        {!severalBranches && (
+          <span className="text-muted-foreground text-sm">{user.branch.name}</span>
+        )}
         <Link
           href={ACCOUNT_PATH}
           className="text-muted-foreground text-sm underline-offset-4 hover:underline"

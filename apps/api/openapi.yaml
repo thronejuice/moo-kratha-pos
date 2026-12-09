@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.18.0
+  version: 0.19.0
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
@@ -104,6 +104,37 @@ paths:
                 $ref: "#/components/schemas/SessionResponse"
         "401":
           $ref: "#/components/responses/Error"
+  /auth/select-branch:
+    post:
+      operationId: selectBranch
+      summary: Work in another branch you may enter
+      description: |
+        Rotates the refresh cookie (so the choice survives refreshes) and returns an access token for that branch.
+        Owner and admin may enter every branch; other users only the branches assigned to them.
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch_id]
+              properties:
+                branch_id: { type: string, format: uuid }
+      responses:
+        "200":
+          description: New access token for the branch. Sets a new `refresh_token` cookie.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403":
+          description: BRANCH_FORBIDDEN (not one of your branches) or PASSWORD_CHANGE_REQUIRED
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
   /auth/logout:
     post:
       operationId: logout
@@ -266,6 +297,76 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /admin/branches:
+    get:
+      operationId: listBranches
+      summary: Branches of the restaurant (permission branches.read)
+      tags: [users]
+      responses:
+        "200":
+          description: Branches, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/BranchSummary" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createBranch
+      summary: Add a branch (permission branches.write)
+      tags: [users]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BranchNameRequest" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/BranchSummary" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /admin/branches/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+    patch:
+      operationId: renameBranch
+      summary: Rename a branch (permission branches.write)
+      tags: [users]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BranchNameRequest" }
+      responses:
+        "200":
+          description: Renamed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/BranchSummary" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /admin/roles:
     get:
       operationId: listRoles
@@ -2794,6 +2895,24 @@ components:
         total: { type: integer, format: int64 }
         limit: { type: integer }
         offset: { type: integer }
+    BranchSummary:
+      type: object
+      required: [id, name, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        created_at: { type: string, format: date-time }
+    BranchNameRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255 }
+    BranchRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
     Role:
       type: object
       required: [id, code, name]
@@ -2812,12 +2931,17 @@ components:
               items: { type: string }
     Me:
       type: object
-      required: [id, username, display_name, role, permissions, must_change_password]
+      required: [id, username, display_name, role, permissions, must_change_password, branch, branches]
       properties:
         id: { type: string, format: uuid }
         username: { type: string }
         display_name: { type: string }
         role: { $ref: "#/components/schemas/Role" }
+        branch: { $ref: "#/components/schemas/BranchRef" }
+        branches:
+          type: array
+          description: Every branch the user may switch to (the restaurant's branches for owner and admin).
+          items: { $ref: "#/components/schemas/BranchRef" }
         must_change_password:
           type: boolean
           description: True after an admin reset. Every endpoint except /auth/me and /auth/change-password answers 403 PASSWORD_CHANGE_REQUIRED until the user changes the password.
@@ -2851,12 +2975,16 @@ components:
         new_password: { type: string, minLength: 10, maxLength: 128 }
     User:
       type: object
-      required: [id, username, display_name, role, is_active, created_at]
+      required: [id, username, display_name, role, is_active, created_at, branches]
       properties:
         id: { type: string, format: uuid }
         username: { type: string }
         display_name: { type: string }
         role: { $ref: "#/components/schemas/Role" }
+        branches:
+          type: array
+          description: Branches the user is assigned to, home branch first. Owner and admin may enter all branches regardless.
+          items: { $ref: "#/components/schemas/BranchRef" }
         is_active: { type: boolean }
         locked_until: { type: string, format: date-time }
         last_login_at: { type: string, format: date-time }
@@ -2875,12 +3003,21 @@ components:
         display_name: { type: string, minLength: 1, maxLength: 100 }
         password: { type: string, minLength: 10, maxLength: 128 }
         role_id: { type: string, format: uuid }
+        branch_ids:
+          type: array
+          description: Needs branches.write. The first is the home branch. Omitted or empty means your current branch.
+          items: { type: string, format: uuid }
     UpdateUserRequest:
       type: object
       properties:
         display_name: { type: string, minLength: 1, maxLength: 100 }
         role_id: { type: string, format: uuid }
         is_active: { type: boolean }
+        branch_ids:
+          type: array
+          description: Replaces the user's branches (needs branches.write, at least one). The first is the home branch.
+          minItems: 1
+          items: { type: string, format: uuid }
     AuditLog:
       type: object
       required: [id, action, entity_type, created_at]

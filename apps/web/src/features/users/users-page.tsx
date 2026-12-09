@@ -22,6 +22,7 @@ import {
   CreateUserDialog,
   EditUserDialog,
   ResetPasswordDialog,
+  type Branch,
   type Role,
   type User,
 } from "./user-dialogs";
@@ -52,6 +53,7 @@ export function UsersPage() {
   const [rows, setRows] = useState<User[]>([]);
   const [total, setTotal] = useState(0);
   const [roles, setRoles] = useState<Role[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -61,6 +63,7 @@ export function UsersPage() {
   const canRead = can("users.read");
   const canWrite = can("users.write");
   const canReadRoles = can("roles.read");
+  const canAssignBranches = can("branches.write");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -87,6 +90,13 @@ export function UsersPage() {
       if (data) setRoles(data.data);
     });
   }, [canWrite, canReadRoles]);
+
+  useEffect(() => {
+    if (!canWrite || !canAssignBranches) return;
+    void api.GET("/admin/branches").then(({ data }) => {
+      if (data) setBranches(data.data);
+    });
+  }, [canWrite, canAssignBranches]);
 
   if (!canRead) {
     return (
@@ -135,6 +145,7 @@ export function UsersPage() {
             <TableHead>ชื่อผู้ใช้</TableHead>
             <TableHead>ชื่อที่แสดง</TableHead>
             <TableHead>บทบาท</TableHead>
+            <TableHead>สาขา</TableHead>
             <TableHead>สถานะ</TableHead>
             <TableHead>เข้าใช้ล่าสุด</TableHead>
             <TableHead className="text-right">จัดการ</TableHead>
@@ -146,6 +157,11 @@ export function UsersPage() {
               <TableCell className="font-mono">{u.username}</TableCell>
               <TableCell>{u.display_name}</TableCell>
               <TableCell>{ROLE_LABELS[u.role.code] ?? u.role.name}</TableCell>
+              <TableCell>
+                {u.role.code === "owner" || u.role.code === "admin"
+                  ? "ทุกสาขา"
+                  : u.branches.map((b) => b.name).join(", ")}
+              </TableCell>
               <TableCell>
                 <StatusBadge user={u} />
               </TableCell>
@@ -168,7 +184,7 @@ export function UsersPage() {
           ))}
           {!loading && rows.length === 0 && (
             <TableRow>
-              <TableCell colSpan={6} className="text-muted-foreground text-center">
+              <TableCell colSpan={7} className="text-muted-foreground text-center">
                 ไม่พบผู้ใช้งาน
               </TableCell>
             </TableRow>
@@ -204,6 +220,8 @@ export function UsersPage() {
           onOpenChange={setCreating}
           onDone={() => void load()}
           roles={assignable}
+          branches={branches}
+          defaultBranch={me?.branch.id}
         />
       )}
       {editing && (
@@ -212,6 +230,7 @@ export function UsersPage() {
           user={editing}
           isSelf={editing.id === me?.id}
           roles={assignable}
+          branches={branches}
           open
           onOpenChange={(o) => !o && setEditing(null)}
           onDone={() => void load()}

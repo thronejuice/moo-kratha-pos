@@ -34,12 +34,16 @@ type createRequest struct {
 	DisplayName string    `json:"display_name" validate:"required,min=1,max=100"`
 	Password    string    `json:"password" validate:"required"`
 	RoleID      uuid.UUID `json:"role_id" validate:"required"`
+	// BranchIDs: branches the user may enter, the first is the home branch. Needs branches.write; empty = the actor's branch.
+	BranchIDs []uuid.UUID `json:"branch_ids"`
 }
 
 type updateRequest struct {
 	DisplayName *string    `json:"display_name" validate:"omitempty,min=1,max=100"`
 	RoleID      *uuid.UUID `json:"role_id"`
 	IsActive    *bool      `json:"is_active"`
+	// BranchIDs replaces the branch list when present (needs branches.write; at least one).
+	BranchIDs *[]uuid.UUID `json:"branch_ids"`
 }
 
 func parseID(c fiber.Ctx) (uuid.UUID, error) {

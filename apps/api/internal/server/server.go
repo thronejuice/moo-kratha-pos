@@ -13,6 +13,7 @@ import (
 
 	"moo-kratha-pos/api/internal/audit"
 	"moo-kratha-pos/api/internal/auth"
+	"moo-kratha-pos/api/internal/branches"
 	"moo-kratha-pos/api/internal/calls"
 	"moo-kratha-pos/api/internal/config"
 	"moo-kratha-pos/api/internal/customer"
@@ -81,6 +82,7 @@ func New(d Deps) (*fiber.App, error) {
 	users.NewHandler(d.Gorm).Register(admin)
 	settings.NewHandler(d.Gorm).Register(admin)
 	floor.NewHandler(d.Gorm).Register(admin)
+	branches.NewHandler(d.Gorm).Register(admin)
 
 	loc, err := time.LoadLocation(d.Config.Timezone)
 	if err != nil {

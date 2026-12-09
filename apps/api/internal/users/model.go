@@ -39,6 +39,12 @@ type UserRole struct {
 	RoleID uuid.UUID `gorm:"type:uuid;primaryKey"`
 }
 
+// BranchView is the public shape of a branch.
+type BranchView struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
 // RoleView is the public shape of a role.
 type RoleView struct {
 	ID   uuid.UUID `json:"id"`
@@ -56,6 +62,8 @@ type View struct {
 	LockedUntil *time.Time `json:"locked_until,omitempty"`
 	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
 	CreatedAt   time.Time  `json:"created_at"`
+	// Branches the user may enter besides what their role grants (the first is the home branch).
+	Branches []BranchView `json:"branches"`
 }
 
 // Auditable is the snapshot of a user written to audit logs (no secrets).

@@ -19,6 +19,7 @@ import {
   subscribe,
   type AuthState,
 } from "@/lib/auth/session";
+import { BRANCH_CHOSEN_KEY } from "./branch";
 
 type LoginResult = { ok: true } | { ok: false; message: string };
 
@@ -46,6 +47,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const { data, error } = await api.POST("/auth/login", { body: { username, password } });
       if (!data) return { ok: false, message: errorMessage(error) };
+      sessionStorage.removeItem(BRANCH_CHOSEN_KEY);
       setSession(data.data.access_token, data.data.user);
       return { ok: true };
     } catch {
@@ -57,6 +59,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await api.POST("/auth/logout");
     } finally {
+      sessionStorage.removeItem(BRANCH_CHOSEN_KEY);
       clearSession();
     }
   }, []);

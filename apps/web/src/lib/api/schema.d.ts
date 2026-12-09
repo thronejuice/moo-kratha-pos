@@ -79,6 +79,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/select-branch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Work in another branch you may enter
+         * @description Rotates the refresh cookie (so the choice survives refreshes) and returns an access token for that branch.
+         *     Owner and admin may enter every branch; other users only the branches assigned to them.
+         */
+        post: operations["selectBranch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/logout": {
         parameters: {
             query?: never;
@@ -194,6 +215,43 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Branches of the restaurant (permission branches.read) */
+        get: operations["listBranches"];
+        put?: never;
+        /** Add a branch (permission branches.write) */
+        post: operations["createBranch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/branches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename a branch (permission branches.write) */
+        patch: operations["renameBranch"];
         trace?: never;
     };
     "/admin/roles": {
@@ -2356,6 +2414,21 @@ export interface components {
             limit: number;
             offset: number;
         };
+        BranchSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        BranchNameRequest: {
+            name: string;
+        };
+        BranchRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         Role: {
             /** Format: uuid */
             id: string;
@@ -2372,6 +2445,9 @@ export interface components {
             username: string;
             display_name: string;
             role: components["schemas"]["Role"];
+            branch: components["schemas"]["BranchRef"];
+            /** @description Every branch the user may switch to (the restaurant's branches for owner and admin). */
+            branches: components["schemas"]["BranchRef"][];
             /** @description True after an admin reset. Every endpoint except /auth/me and /auth/change-password answers 403 PASSWORD_CHANGE_REQUIRED until the user changes the password. */
             must_change_password: boolean;
             permissions: string[];
@@ -2402,6 +2478,8 @@ export interface components {
             username: string;
             display_name: string;
             role: components["schemas"]["Role"];
+            /** @description Branches the user is assigned to, home branch first. Owner and admin may enter all branches regardless. */
+            branches: components["schemas"]["BranchRef"][];
             is_active: boolean;
             /** Format: date-time */
             locked_until?: string;
@@ -2422,12 +2500,16 @@ export interface components {
             password: string;
             /** Format: uuid */
             role_id: string;
+            /** @description Needs branches.write. The first is the home branch. Omitted or empty means your current branch. */
+            branch_ids?: string[];
         };
         UpdateUserRequest: {
             display_name?: string;
             /** Format: uuid */
             role_id?: string;
             is_active?: boolean;
+            /** @description Replaces the user's branches (needs branches.write, at least one). The first is the home branch. */
+            branch_ids?: string[];
         };
         AuditLog: {
             /** Format: uuid */
@@ -2697,6 +2779,44 @@ export interface operations {
             401: components["responses"]["Error"];
         };
     };
+    selectBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    branch_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description New access token for the branch. Sets a new `refresh_token` cookie. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            /** @description BRANCH_FORBIDDEN (not one of your branches) or PASSWORD_CHANGE_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     logout: {
         parameters: {
             query?: never;
@@ -2912,6 +3032,94 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listBranches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Branches, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        data: components["schemas"]["BranchSummary"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BranchNameRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        data: components["schemas"]["BranchSummary"];
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    renameBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BranchNameRequest"];
+            };
+        };
+        responses: {
+            /** @description Renamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        data: components["schemas"]["BranchSummary"];
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listRoles: {

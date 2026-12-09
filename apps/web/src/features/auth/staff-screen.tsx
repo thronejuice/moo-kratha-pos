@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 import { useAuth } from "./auth-provider";
+import { BRANCH_CHOSEN_KEY, BranchPicker } from "./branch";
 
 /**
  * Guard for the full-screen staff pages (/monitor, /kitchen). Children mount only for a signed-in reader, so no
@@ -35,6 +36,10 @@ export function StaffScreen({
         กำลังตรวจสอบสิทธิ์…
       </p>
     );
+  }
+  // Someone who may work in several branches should know which one this screen shows.
+  if (user && user.branches.length > 1 && !sessionStorage.getItem(BRANCH_CHOSEN_KEY)) {
+    return <BranchPicker branches={user.branches} />;
   }
   if (!can(permission)) return <p role="alert">{denied}</p>;
   return <>{children}</>;

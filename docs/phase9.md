@@ -14,7 +14,8 @@ multi-branch product. Decisions below were made by the owner; the business rules
 ## Non-goals
 
 - No email, social or SMS sign-in or password mail (the pack says username + password only).
-- No shared menus or prices between branches; no a-la-carte ordering; no table reservations.
+- No per-branch menus or prices: menu, packages and prices stay shared by every branch of the restaurant (owner's decision).
+  No a-la-carte ordering; no table reservations.
 - No approval thresholds, new financial rules, VAT or refund changes.
 - No automatic table closing or ordering stop when time ends (already the case since PR #36).
 
@@ -44,7 +45,10 @@ Each part is its own migration, API change and PR, in this order: A, B, C, D, E.
   to branches in the user form.
 - Web: branch picker after sign-in when the user has more than one branch, branch name and switcher in the header.
 - Permissions are the same in every branch (they come from the role); the branch list only limits where a user may work.
-- To check while planning: every branch-owned table (menu, packages, tables, orders, reports) filters by `branch_id`.
+- Checked while planning: zones, tables, sessions, orders, payments, staff calls, push, timers, notifications, reports and
+  realtime rooms already filter by the principal's `BranchID`. Menu, packages and guest types have no `branch_id` and stay shared.
+- The access token carries the chosen branch; it is re-checked against the user's branch list on every request. Refresh
+  tokens remember the branch. Changing branch reloads the page so sockets and screens start clean.
 
 ### C. Approvals
 
