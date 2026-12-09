@@ -39,6 +39,12 @@ type UserRole struct {
 	RoleID uuid.UUID `gorm:"type:uuid;primaryKey"`
 }
 
+// BranchView is the public shape of a branch.
+type BranchView struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
 // RoleView is the public shape of a role.
 type RoleView struct {
 	ID   uuid.UUID `json:"id"`

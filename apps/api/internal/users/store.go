@@ -17,6 +17,9 @@ import (
 // ErrNotFound is returned when a user or role does not exist.
 var ErrNotFound = errors.New("not found")
 
+// ErrBranchForbidden is returned when a user asks for a branch they may not enter.
+var ErrBranchForbidden = errors.New("branch not allowed")
+
 // Store reads and writes user data. Pass a transaction handle to NewStore to join a transaction.
 type Store struct{ db *gorm.DB }
 
@@ -175,8 +178,15 @@ func (s *Store) RolePermissions(ctx context.Context) (map[uuid.UUID][]string, er
 	return out, nil
 }
 
-// LoadPrincipal builds the principal for an active user. Inactive or unknown users return ErrNotFound.
+// LoadPrincipal builds the principal for an active user in their home branch.
+// Inactive or unknown users return ErrNotFound.
 func (s *Store) LoadPrincipal(ctx context.Context, userID uuid.UUID) (*authz.Principal, error) {
+	return s.LoadPrincipalIn(ctx, userID, uuid.Nil)
+}
+
+// LoadPrincipalIn builds the principal working in branchID (uuid.Nil = the home branch). A branch the user may
+// not enter returns ErrBranchForbidden.
+func (s *Store) LoadPrincipalIn(ctx context.Context, userID, branchID uuid.UUID) (*authz.Principal, error) {
 	var row userRow
 	res := s.rows(ctx).Where("users.id = ? AND users.is_active = TRUE", userID).Limit(1).Scan(&row)
 	if res.Error != nil {
@@ -190,12 +200,36 @@ func (s *Store) LoadPrincipal(ctx context.Context, userID uuid.UUID) (*authz.Pri
 		return nil, err
 	}
 	slices.Sort(perms)
+	if branchID != uuid.Nil && branchID != row.BranchID {
+		allowed, err := s.BranchesFor(ctx, row.ID, row.RestaurantID, slices.Contains(perms, "branches.all"))
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(allowed, func(b BranchView) bool { return b.ID == branchID }) {
+			return nil, ErrBranchForbidden
+		}
+		row.BranchID = branchID
+	}
 	return &authz.Principal{
 		UserID: row.ID, RestaurantID: row.RestaurantID, BranchID: row.BranchID,
 		Username: row.Username, DisplayName: row.DisplayName,
 		Role:        authz.Role{ID: row.RoleID, Code: row.RoleCode, Name: row.RoleName, Rank: row.RoleRank},
 		Permissions: perms, MustChangePassword: row.MustChangePassword,
 	}, nil
+}
+
+// BranchesFor lists the branches the user may enter, by name: every branch of the restaurant when all is true,
+// otherwise the home branch plus the assigned ones.
+func (s *Store) BranchesFor(ctx context.Context, userID, restaurantID uuid.UUID, all bool) ([]BranchView, error) {
+	q := s.db.WithContext(ctx).Table("branches b").Select("b.id, b.name").Where("b.restaurant_id = ?", restaurantID).Order("lower(b.name), b.id")
+	if !all {
+		q = q.Where(`b.id IN (SELECT branch_id FROM user_branches WHERE user_id = ?) OR b.id = (SELECT branch_id FROM users WHERE id = ?)`, userID, userID)
+	}
+	var out []BranchView
+	if err := q.Scan(&out).Error; err != nil {
+		return nil, fmt.Errorf("list branches: %w", err)
+	}
+	return out, nil
 }
 
 // CountActiveOwners returns how many active users hold the owner role in the restaurant.
