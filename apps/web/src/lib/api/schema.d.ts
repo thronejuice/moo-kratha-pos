@@ -1269,7 +1269,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Notifications from the last 10 minutes the caller may see
+         * Recent notifications the caller may see
          * @description Time warnings and "guests ordered" notices after the given id, oldest first (at most 100). The WebSocket
          *     sends the same list when it reconnects with last_id.
          */
@@ -4535,6 +4535,8 @@ export interface operations {
         parameters: {
             query?: {
                 after?: number;
+                /** @description Everything since the restaurant's midnight instead of the last 10 minutes. */
+                today?: boolean;
             };
             header?: never;
             path?: never;

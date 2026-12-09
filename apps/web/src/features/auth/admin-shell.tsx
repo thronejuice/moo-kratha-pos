@@ -11,6 +11,7 @@ import { useAuth } from "./auth-provider";
 
 const NAV = [
   { href: "/admin/pos", label: "โต๊ะ (POS)", permission: "sessions.read" },
+  { href: "/monitor", label: "จอมอนิเตอร์", permission: "sessions.read" },
   { href: "/admin/users", label: "ผู้ใช้งาน", permission: "users.read" },
   { href: "/admin/menu", label: "เมนูอาหาร", permission: "menu.read" },
   { href: "/admin/packages", label: "แพ็กเกจ", permission: "packages.read" },
