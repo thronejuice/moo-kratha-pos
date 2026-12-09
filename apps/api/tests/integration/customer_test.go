@@ -441,12 +441,12 @@ func TestGuestOrderRulesAndLimits(t *testing.T) {
 	}
 }
 
-func TestGuestCannotOrderAfterExpiryOrWhileBilling(t *testing.T) {
+func TestGuestCanOrderAfterExpiryButNotWhileBilling(t *testing.T) {
 	c := newCustomerFixture(t)
 	tok := c.mustResolve(t).Token
 	must(t, c.f.db.Exec(`UPDATE dining_sessions SET expires_at = NOW() - interval '1 minute' WHERE id = ?`, c.sess.ID).Error)
-	if r := c.submit(t, tok, uuid.NewString(), line(c.pf.beer, 1)); r.status != 409 || r.env.code() != "SESSION_EXPIRED" {
-		t.Errorf("expired: %d %s", r.status, r.raw)
+	if r := c.submit(t, tok, uuid.NewString(), line(c.pf.beer, 1)); r.status != 201 {
+		t.Errorf("expired: a guest may keep ordering: %d %s", r.status, r.raw)
 	}
 	must(t, c.f.db.Exec(`UPDATE dining_sessions SET expires_at = NOW() + interval '1 hour', status = 'payment_pending' WHERE id = ?`, c.sess.ID).Error)
 	if r := c.submit(t, tok, uuid.NewString(), line(c.pf.beer, 1)); r.status != 409 || r.env.code() != "SESSION_NOT_ACTIVE" {

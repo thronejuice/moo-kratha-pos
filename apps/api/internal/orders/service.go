@@ -155,7 +155,7 @@ func (s *Service) order(ctx context.Context, tx *gorm.DB, id uuid.UUID) (*Order,
 }
 
 // Create places an order for an active session. Included items must be part of the session's package.
-// After the session has expired only users with orders.cancel (managers) may still order.
+// Running out of time does not stop ordering: the table stays open until staff close it.
 func (s *Service) Create(ctx context.Context, p *authz.Principal, sid uuid.UUID, key *uuid.UUID, in CreateInput, meta audit.Meta) (order *Order, replayed bool, err error) {
 	if err := validateLines(in); err != nil {
 		return nil, false, err
@@ -177,9 +177,6 @@ func (s *Service) Create(ctx context.Context, p *authz.Principal, sid uuid.UUID,
 			return httpx.NewError(fiber.StatusConflict, "SESSION_NOT_ACTIVE", "Orders can only be placed while the session is active")
 		}
 		now := s.now()
-		if !now.Before(ss.ExpiresAt) && !p.Has("orders.cancel") {
-			return httpx.NewError(fiber.StatusConflict, "SESSION_EXPIRED", "This session has run out of time; ask a manager to approve the order")
-		}
 		if out, err = s.place(ctx, tx, ss, in, "pos", &p.UserID, now); err != nil {
 			return err
 		}

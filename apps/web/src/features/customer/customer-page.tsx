@@ -189,11 +189,7 @@ export function CustomerPage() {
   const serverNow = new Date(session.timer.server_time).getTime() + (now - fetchedAt);
   const status = session.timer.status;
   const expired = left <= 0;
-  const blockedReason = expired
-    ? "หมดเวลารับประทานแล้ว กรุณาแจ้งพนักงานหากต้องการสั่งเพิ่ม"
-    : status === "payment_pending"
-      ? "โต๊ะกำลังเช็คบิล สั่งอาหารเพิ่มไม่ได้"
-      : null;
+  const blockedReason = status === "payment_pending" ? "โต๊ะกำลังเช็คบิล สั่งอาหารเพิ่มไม่ได้" : null;
   const canOrder = blockedReason === null;
 
   async function submit() {
@@ -286,6 +282,13 @@ export function CustomerPage() {
       {notice && (
         <Alert role="status">
           <AlertDescription>{notice}</AlertDescription>
+        </Alert>
+      )}
+      {expired && !blockedReason && (
+        <Alert role="status">
+          <AlertDescription>
+            หมดเวลารับประทานแล้ว โต๊ะยังเปิดอยู่และสั่งเพิ่มได้จนกว่าพนักงานจะปิดโต๊ะ
+          </AlertDescription>
         </Alert>
       )}
       {blockedReason && tab !== "cart" && (

@@ -10,6 +10,7 @@ add_header Referrer-Policy "no-referrer" always;
 # WebSocket: needs the Upgrade handshake passed through and a read timeout longer than the 30 s ping, or
 # nginx would cut an idle-looking connection after its default 60 s.
 location = /api/v1/ws {
+    proxy_connect_timeout 3s;
     proxy_pass http://api:8081;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
@@ -23,7 +24,9 @@ location = /api/v1/ws {
     proxy_buffering off;
 }
 
+# A stopped API must fail fast (the default connect timeout is 60 s) so the pages can show an error.
 location /api/ {
+    proxy_connect_timeout 3s;
     proxy_pass http://api:8081;
     proxy_http_version 1.1;
     proxy_set_header Host $host;

@@ -190,11 +190,12 @@ describe("CustomerPage", () => {
     expect(keys[2]).not.toBe(keys[0]);
   });
 
-  it("blocks ordering once time is up", async () => {
+  it("keeps ordering open once time is up and says the table stays open", async () => {
     sessionView = session({ expiresInSec: -30 });
     render(<CustomerPage />);
     expect(await screen.findByLabelText("เวลาที่เหลือ")).toHaveTextContent("หมดเวลาแล้ว");
-    expect(screen.getByRole("button", { name: "เพิ่ม เบียร์สด" })).toBeDisabled();
+    expect(screen.getByText(/สั่งเพิ่มได้จนกว่าพนักงานจะปิดโต๊ะ/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "เพิ่ม เบียร์สด" })).toBeEnabled();
   });
 
   it("lets a guest cancel a fresh pending dish of a QR order", async () => {
