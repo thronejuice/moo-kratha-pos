@@ -152,7 +152,8 @@ export function SessionDialog({
                 {left > 0 ? formatCountdown(left) : "หมดเวลา"}
               </span>
               <Badge variant="outline">
-                {STATUS_LABELS[timer.status as keyof typeof STATUS_LABELS] ?? timer.status}
+                {STATUS_LABELS[timer.status as keyof typeof STATUS_LABELS] ??
+                  (timer.status === "completed" ? "ปิดโต๊ะแล้ว" : timer.status)}
               </Badge>
             </div>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
@@ -375,7 +376,7 @@ export function SessionDialog({
                 }}
               />
             )}
-            {!isOpen && <p className="text-muted-foreground text-sm">session นี้ปิดแล้ว</p>}
+            {!isOpen && <p className="text-muted-foreground text-sm">โต๊ะนี้ปิดแล้ว</p>}
           </div>
         )}
       </DialogContent>
