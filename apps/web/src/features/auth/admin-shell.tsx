@@ -16,6 +16,7 @@ const NAV = [
   { href: "/admin/pos", label: "โต๊ะ (POS)", permission: "sessions.read" },
   { href: "/monitor", label: "จอมอนิเตอร์", permission: "sessions.read" },
   { href: "/kitchen", label: "จอครัว", permission: "orders.read" },
+  { href: "/admin/approvals", label: "รออนุมัติ", permission: "approvals.decide" },
   { href: "/admin/users", label: "ผู้ใช้งาน", permission: "users.read" },
   { href: "/admin/branches", label: "สาขา", permission: "branches.read" },
   { href: "/admin/menu", label: "เมนูอาหาร", permission: "menu.read" },

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RequestDialog } from "@/features/approvals/request-dialog";
 import { useAuth } from "@/features/auth/auth-provider";
 import { NativeSelect } from "@/features/users/native-select";
 import { staffTicket, useLive } from "@/lib/live";
@@ -48,6 +49,7 @@ export function SessionDialog({
   const [session, setSession] = useState<DiningSession | null>(null);
   const [timer, setTimer] = useState<Timer | null>(null);
   const [fetchedAt, setFetchedAt] = useState(0);
+  const [asking, setAsking] = useState(false);
   const [now, setNow] = useState(0);
   const [mode, setMode] = useState<Mode>("view");
   const [types, setTypes] = useState<GuestType[]>([]);
@@ -205,6 +207,22 @@ export function SessionDialog({
                     ))}
                   </div>
                 )}
+                {!can("sessions.extend") &&
+                  can("approvals.request") &&
+                  session.status === "active" && (
+                    <div>
+                      <Button size="sm" variant="outline" onClick={() => setAsking(true)}>
+                        ขออนุมัติต่อเวลา
+                      </Button>
+                      {asking && (
+                        <RequestDialog
+                          sessionId={sessionId}
+                          kind="extend"
+                          onClose={() => setAsking(false)}
+                        />
+                      )}
+                    </div>
+                  )}
                 <div className="flex flex-wrap gap-2">
                   {can("orders.write") && session.status === "active" && (
                     <Button size="sm" onClick={() => void startOrder()}>
