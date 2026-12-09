@@ -30,7 +30,7 @@ export function MenuList({
             {c.items.map((x) => {
               const inCart = cart.lines[x.id]?.quantity ?? 0;
               return (
-                <li key={x.id} className="flex items-center gap-3 rounded-lg border p-2">
+                <li key={x.id} className="flex flex-wrap items-center gap-3 rounded-lg border p-2">
                   {x.image_url ? (
                     // eslint-disable-next-line @next/next/no-img-element -- served by the API, already resized
                     <img
@@ -41,7 +41,7 @@ export function MenuList({
                   ) : (
                     <div className="bg-muted size-16 shrink-0 rounded-md" aria-hidden />
                   )}
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-32 flex-1">
                     <p className="font-medium">{x.name}</p>
                     {x.description && (
                       <p className="text-muted-foreground line-clamp-2 text-sm">{x.description}</p>

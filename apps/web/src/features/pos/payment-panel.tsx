@@ -275,7 +275,7 @@ export function PaymentPanel({
 
           {canWrite && remaining > 0 && (
             <form
-              className="flex flex-col gap-2"
+              className="contents"
               aria-label="รับชำระเงิน"
               onSubmit={(e) => {
                 e.preventDefault();
@@ -333,9 +333,11 @@ export function PaymentPanel({
                   />
                 </div>
               )}
-              <Button type="submit" disabled={busy}>
-                รับชำระ {baht(remaining)} บาท
-              </Button>
+              <div className="bg-popover sticky bottom-0 -mx-4 border-t px-4 py-2">
+                <Button type="submit" className="w-full" disabled={busy}>
+                  รับชำระ {baht(remaining)} บาท
+                </Button>
+              </div>
             </form>
           )}
 
