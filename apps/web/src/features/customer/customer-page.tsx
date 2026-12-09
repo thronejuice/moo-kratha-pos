@@ -74,8 +74,10 @@ export function CustomerPage() {
     }
     const { data, error } = res;
     if (!data) {
-      // After the page was open, "not open" means the table was closed and paid.
-      const ended = hasSession.current && customerErrorCode(error) === "NO_ACTIVE_SESSION";
+      // After the page was open, a table that cannot be scanned any more (closed and paid, or its QR was
+      // replaced meanwhile) means this visit is over.
+      const code = customerErrorCode(error);
+      const ended = hasSession.current && (code === "NO_ACTIVE_SESSION" || code === "QR_NOT_FOUND");
       setProblem(
         ended ? customerError({ error: { code: "SESSION_ENDED" } }) : customerError(error),
       );

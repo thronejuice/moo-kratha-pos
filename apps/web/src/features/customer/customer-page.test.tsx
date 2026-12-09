@@ -227,6 +227,21 @@ describe("CustomerPage", () => {
     expect(screen.queryByRole("button", { name: /^ยกเลิก / })).not.toBeInTheDocument();
   });
 
+  it("says the visit is over when the table can no longer be scanned", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<CustomerPage />);
+      await screen.findByRole("heading", { name: "โต๊ะ T1" });
+      // the table is paid and closed, or its QR was replaced: the customer token stops working and a re-scan fails
+      get.mockImplementation((() => Promise.resolve({ response: { status: 401 } })) as never);
+      post.mockResolvedValue({ error: { error: { code: "QR_NOT_FOUND" } } } as never);
+      await vi.advanceTimersByTimeAsync(5500);
+      expect(await screen.findByRole("status")).toHaveTextContent("ขอบคุณที่ใช้บริการ");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps this device's basket across a reload", async () => {
     const first = render(<CustomerPage />);
     await userEvent.click(await screen.findByRole("button", { name: "เพิ่ม หมูสไลซ์" }));

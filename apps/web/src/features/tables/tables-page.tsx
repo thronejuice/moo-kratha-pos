@@ -55,7 +55,7 @@ function TableCard({
             variant="outline"
             size="sm"
             render={
-              <Link href={`/admin/tables/${table.id}/qr`} aria-label={`QR โต๊ะ ${table.code}`} />
+              <Link href={`/admin/tables/${table.id}/qr`} aria-label={`ป้าย QR ${table.code}`} />
             }
           >
             QR

@@ -107,6 +107,14 @@ export class OwnerApi {
     return ((await res.json()) as { data: Json }).data;
   }
 
+  async get(path: string): Promise<Json> {
+    const res = await this.ctx.get(`/api/v1${path}`, {
+      headers: { Authorization: `Bearer ${this.token}` },
+    });
+    expect(res.ok(), `GET ${path}: ${await res.text()}`).toBeTruthy();
+    return ((await res.json()) as { data: Json }).data;
+  }
+
   post = (path: string, data: Json) => this.send("post", path, data);
   put = (path: string, data: Json) => this.send("put", path, data);
   patch = (path: string, data: Json) => this.send("patch", path, data);
