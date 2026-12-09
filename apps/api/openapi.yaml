@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.4.0
+  version: 0.5.0
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
@@ -18,6 +18,7 @@ tags:
   - name: settings
   - name: floor
   - name: menu
+  - name: packages
 security:
   - bearerAuth: []
 paths:
@@ -735,6 +736,209 @@ paths:
               schema: { type: string, format: binary }
         "404": { $ref: "#/components/responses/Error" }
 
+  /admin/packages:
+    get:
+      operationId: listPackages
+      summary: List buffet packages with their included item ids (permission packages.read)
+      tags: [packages]
+      responses:
+        "200":
+          description: Packages in display order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PackageListResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createPackage
+      summary: Create a package (permission packages.write)
+      description: |
+        `price` is the adult price per head, VAT included. `warning_offsets_minutes` are minutes before the
+        session ends, listed earliest first without duplicates (e.g. [15, 5]), each less than the duration.
+      tags: [packages]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreatePackageRequest" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PackageResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /admin/packages/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+    get:
+      operationId: getPackage
+      summary: Get one package (permission packages.read)
+      tags: [packages]
+      responses:
+        "200":
+          description: The package
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PackageResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updatePackage
+      summary: Change a package (permission packages.write)
+      tags: [packages]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdatePackageRequest" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PackageResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deletePackage
+      summary: Delete a package (permission packages.write)
+      description: Hard delete. A package referenced by later phases (sessions) fails with PACKAGE_IN_USE; deactivate it instead.
+      tags: [packages]
+      responses:
+        "204": { description: Deleted }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /admin/packages/{id}/items:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+    put:
+      operationId: setPackageItems
+      summary: Replace the included menu items of a package (permission packages.write)
+      description: Every id must be an existing menu item with pricing_type `included`; otherwise nothing changes (INVALID_ITEM).
+      tags: [packages]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetPackageItemsRequest" }
+      responses:
+        "200":
+          description: Updated package
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PackageResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /admin/guest-types:
+    get:
+      operationId: listGuestTypes
+      summary: List guest types (permission packages.read)
+      tags: [packages]
+      responses:
+        "200":
+          description: Guest types in display order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GuestTypeListResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createGuestType
+      summary: Create a guest type (permission packages.write)
+      description: |
+        A guest pays `price_percent` of the package price (100 = full, 50 = half, 0 = free). Height bounds are
+        optional (min inclusive, max exclusive, cm). Active height-bounded types must not overlap
+        (HEIGHT_RANGE_OVERLAP); a type without bounds, such as adult, is exempt.
+      tags: [packages]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateGuestTypeRequest" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GuestTypeResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /admin/guest-types/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+    patch:
+      operationId: updateGuestType
+      summary: Change a guest type (permission packages.write)
+      description: Use `clear_min_height` / `clear_max_height` to remove a bound.
+      tags: [packages]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateGuestTypeRequest" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GuestTypeResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteGuestType
+      summary: Delete a guest type (permission packages.write)
+      tags: [packages]
+      responses:
+        "204": { description: Deleted }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /admin/pricing/quote:
+    post:
+      operationId: quotePrice
+      summary: Price a group without saving anything (permission packages.read)
+      description: |
+        Prices include VAT, so VAT is reported (`vat_included`), not added. Each line is rounded to 2 decimals;
+        the service charge is added on top of the subtotal; `rounding_mode: baht` rounds only the final total.
+        Extras must be active menu items priced as `extra`.
+      tags: [packages]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QuoteRequest" }
+      responses:
+        "200":
+          description: The priced bill
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QuoteResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -757,16 +961,181 @@ components:
       schema: { type: integer, minimum: 0, default: 0 }
   responses:
     Error:
-      description: Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT.
+      description: Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT, PACKAGE_NOT_FOUND, PACKAGE_NAME_TAKEN, PACKAGE_IN_USE, GUEST_TYPE_NOT_FOUND, GUEST_TYPE_NAME_TAKEN, GUEST_TYPE_IN_USE, HEIGHT_RANGE_OVERLAP.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
     ValidationError:
-      description: Invalid request (INVALID_JSON, VALIDATION_ERROR, WEAK_PASSWORD, INVALID_ROLE, INVALID_ZONE, INVALID_CATEGORY)
+      description: Invalid request (INVALID_JSON, VALIDATION_ERROR, WEAK_PASSWORD, INVALID_ROLE, INVALID_ZONE, INVALID_CATEGORY, INVALID_ITEM, INVALID_GUEST_TYPE, PACKAGE_INACTIVE)
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
   schemas:
+    Package:
+      type: object
+      required: [id, name, description, price, duration_minutes, warning_offsets_minutes, sort_order, is_active, item_ids, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, maxLength: 100 }
+        description: { type: string, maxLength: 1000 }
+        price: { type: number, minimum: 0, maximum: 1000000, description: Adult price per head, VAT included }
+        duration_minutes: { type: integer, minimum: 15, maximum: 720 }
+        warning_offsets_minutes:
+          type: array
+          maxItems: 5
+          items: { type: integer, minimum: 1 }
+          description: Minutes before the session ends at which to warn, earliest first
+        sort_order: { type: integer }
+        is_active: { type: boolean }
+        item_ids:
+          type: array
+          items: { type: string, format: uuid }
+          description: Included menu items this package allows
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    PackageResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/Package" }
+    PackageListResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { type: array, items: { $ref: "#/components/schemas/Package" } }
+    CreatePackageRequest:
+      type: object
+      additionalProperties: false
+      required: [name, price, duration_minutes]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 1000 }
+        price: { type: number, minimum: 0, maximum: 1000000 }
+        duration_minutes: { type: integer, minimum: 15, maximum: 720 }
+        warning_offsets_minutes: { type: array, maxItems: 5, items: { type: integer, minimum: 1 } }
+        sort_order: { type: integer, minimum: 0, maximum: 100000, default: 0 }
+    UpdatePackageRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 1000 }
+        price: { type: number, minimum: 0, maximum: 1000000 }
+        duration_minutes: { type: integer, minimum: 15, maximum: 720 }
+        warning_offsets_minutes: { type: array, maxItems: 5, items: { type: integer, minimum: 1 } }
+        sort_order: { type: integer, minimum: 0, maximum: 100000 }
+        is_active: { type: boolean }
+    SetPackageItemsRequest:
+      type: object
+      additionalProperties: false
+      required: [item_ids]
+      properties:
+        item_ids: { type: array, maxItems: 500, items: { type: string, format: uuid } }
+    GuestType:
+      type: object
+      required: [id, name, price_percent, min_height_cm, max_height_cm, sort_order, is_active, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, maxLength: 100 }
+        price_percent: { type: number, minimum: 0, maximum: 100, description: Share of the package price; 100 = full, 0 = free }
+        min_height_cm: { type: [integer, "null"], description: Inclusive lower bound }
+        max_height_cm: { type: [integer, "null"], description: Exclusive upper bound }
+        sort_order: { type: integer }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    GuestTypeResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/GuestType" }
+    GuestTypeListResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { type: array, items: { $ref: "#/components/schemas/GuestType" } }
+    CreateGuestTypeRequest:
+      type: object
+      additionalProperties: false
+      required: [name, price_percent]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        price_percent: { type: number, minimum: 0, maximum: 100 }
+        min_height_cm: { type: integer, minimum: 0, maximum: 300 }
+        max_height_cm: { type: integer, minimum: 1, maximum: 300 }
+        sort_order: { type: integer, minimum: 0, maximum: 100000, default: 0 }
+    UpdateGuestTypeRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        price_percent: { type: number, minimum: 0, maximum: 100 }
+        min_height_cm: { type: integer, minimum: 0, maximum: 300 }
+        max_height_cm: { type: integer, minimum: 1, maximum: 300 }
+        clear_min_height: { type: boolean }
+        clear_max_height: { type: boolean }
+        sort_order: { type: integer, minimum: 0, maximum: 100000 }
+        is_active: { type: boolean }
+    QuoteRequest:
+      type: object
+      additionalProperties: false
+      required: [package_id, guests]
+      properties:
+        package_id: { type: string, format: uuid }
+        guests:
+          type: array
+          maxItems: 50
+          description: At least one guest in total; each guest type at most once
+          items:
+            type: object
+            additionalProperties: false
+            required: [guest_type_id, count]
+            properties:
+              guest_type_id: { type: string, format: uuid }
+              count: { type: integer, minimum: 0, maximum: 999 }
+        extras:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [menu_item_id, quantity]
+            properties:
+              menu_item_id: { type: string, format: uuid }
+              quantity: { type: integer, minimum: 1, maximum: 999 }
+    Quote:
+      type: object
+      required: [lines, subtotal, service_charge_rate, service_charge, rounding_mode, rounding_adjustment, total, vat_rate, vat_included]
+      properties:
+        lines:
+          type: array
+          items:
+            type: object
+            required: [kind, description, unit_price, quantity, amount]
+            properties:
+              kind: { type: string, enum: [package, extra] }
+              description: { type: string }
+              unit_price: { type: number }
+              quantity: { type: integer }
+              amount: { type: number }
+        subtotal: { type: number, description: Sum of the displayed lines, VAT included }
+        service_charge_rate: { type: number }
+        service_charge: { type: number }
+        rounding_mode: { type: string, enum: [none, baht] }
+        rounding_adjustment: { type: number, description: Total minus (subtotal + service charge) }
+        total: { type: number }
+        vat_rate: { type: number }
+        vat_included: { type: number, description: VAT contained in subtotal + service charge }
+    QuoteResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/Quote" }
     MenuCategory:
       type: object
       required: [id, name, sort_order, is_active, created_at, updated_at]
