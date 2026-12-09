@@ -1,7 +1,7 @@
 import type { components } from "@/lib/api/schema";
 
 export type Me = components["schemas"]["Me"];
-export type AuthStatus = "loading" | "authenticated" | "anonymous";
+export type AuthStatus = "loading" | "authenticated" | "anonymous" | "unreachable";
 export type AuthState = { status: AuthStatus; user: Me | null };
 
 // The access token lives only in memory (never localStorage). The refresh token is an HttpOnly cookie
@@ -41,6 +41,22 @@ export function clearSession() {
   setState({ status: "anonymous", user: null });
 }
 
+/** The server cannot be reached while we still do not know who the user is: say so instead of showing the login page. */
+function markUnreachable() {
+  if (state.status === "loading" || state.status === "unreachable") {
+    setState({ status: "unreachable", user: null });
+  }
+}
+
+/** Try again after an "unreachable" screen. */
+export function retrySession(): Promise<boolean> {
+  if (state.status === "unreachable") setState({ status: "loading", user: null });
+  return refreshSession().then((ok) => {
+    if (!ok && state.status === "loading") clearSession();
+    return ok;
+  });
+}
+
 /** Test helper: back to the initial state. */
 export function resetSession() {
   accessToken = null;
@@ -62,6 +78,10 @@ export function refreshSession(): Promise<boolean> {
 async function doRefresh(): Promise<boolean> {
   try {
     const res = await fetch("/api/v1/auth/refresh", { method: "POST", credentials: "same-origin" });
+    if (res.status >= 500) {
+      markUnreachable();
+      return false;
+    }
     if (!res.ok) {
       clearSession();
       return false;
@@ -71,6 +91,7 @@ async function doRefresh(): Promise<boolean> {
     return true;
   } catch {
     // Network error: do not sign the user out, they may just be offline for a moment.
+    markUnreachable();
     return false;
   }
 }

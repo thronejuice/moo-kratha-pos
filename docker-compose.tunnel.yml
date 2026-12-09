@@ -1,0 +1,6 @@
+# Test the app from other devices through a Cloudflare Tunnel (see docs/cloudflare-test.md).
+#   docker compose -f docker-compose.yml -f docker-compose.tunnel.yml up -d --build
+services:
+  nginx:
+    volumes:
+      - ./infra/nginx/tunnel.conf:/etc/nginx/conf.d/tunnel.conf:ro
