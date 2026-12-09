@@ -1,3 +1,6 @@
+import Link from "next/link";
+
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiStatus } from "@/features/system/api-status";
 
@@ -11,6 +14,9 @@ export default function Home() {
         </CardHeader>
         <CardContent>
           <ApiStatus />
+          <Link href="/admin/users" className={`${buttonVariants()} mt-4`}>
+            เข้าสู่ระบบพนักงาน
+          </Link>
         </CardContent>
       </Card>
     </main>

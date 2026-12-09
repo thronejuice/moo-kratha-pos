@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+const minSecretLength = 32
+
 // Config holds all runtime settings for the API process.
 type Config struct {
 	AppEnv          string
@@ -16,6 +18,11 @@ type Config struct {
 	DatabaseURL     string
 	Timezone        string
 	ShutdownTimeout time.Duration
+
+	JWTSecret    string
+	AccessTTL    time.Duration
+	RefreshTTL   time.Duration
+	CookieSecure bool
 }
 
 // Load reads configuration from the environment and validates it.
@@ -29,6 +36,9 @@ func load(getenv func(string) string) (Config, error) {
 		DatabaseURL:     getenv("DATABASE_URL"),
 		Timezone:        valueOr(getenv("TIMEZONE"), "Asia/Bangkok"),
 		ShutdownTimeout: 10 * time.Second,
+		JWTSecret:       getenv("JWT_SECRET"),
+		AccessTTL:       15 * time.Minute,
+		RefreshTTL:      7 * 24 * time.Hour,
 	}
 
 	port, err := strconv.Atoi(valueOr(getenv("API_PORT"), "8081"))
@@ -43,6 +53,16 @@ func load(getenv func(string) string) (Config, error) {
 	if _, err := time.LoadLocation(cfg.Timezone); err != nil {
 		return Config{}, fmt.Errorf("invalid TIMEZONE %q: %w", cfg.Timezone, err)
 	}
+	if len(cfg.JWTSecret) < minSecretLength {
+		return Config{}, fmt.Errorf("JWT_SECRET is required and must be at least %d characters", minSecretLength)
+	}
+
+	// Secure cookies are the default. Browsers still accept them on http://localhost.
+	secure, err := strconv.ParseBool(valueOr(getenv("COOKIE_SECURE"), "true"))
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid COOKIE_SECURE %q", getenv("COOKIE_SECURE"))
+	}
+	cfg.CookieSecure = secure
 	return cfg, nil
 }
 

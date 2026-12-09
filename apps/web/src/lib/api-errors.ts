@@ -1,0 +1,34 @@
+type ApiErrorBody = {
+  error?: { code?: string; message?: string; details?: Record<string, string> };
+};
+
+const MESSAGES: Record<string, string> = {
+  INVALID_CREDENTIALS: "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง",
+  RATE_LIMITED: "ลองบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่",
+  ACCOUNT_LOCKED: "บัญชีถูกล็อกชั่วคราวเพราะกรอกรหัสผ่านผิดหลายครั้ง กรุณาลองใหม่ภายหลัง",
+  USERNAME_TAKEN: "ชื่อผู้ใช้นี้ถูกใช้แล้ว",
+  WEAK_PASSWORD: "รหัสผ่านต้องยาว 10–128 ตัวอักษร",
+  FORBIDDEN: "คุณไม่มีสิทธิ์ทำรายการนี้",
+  FORBIDDEN_ROLE: "คุณไม่สามารถจัดการผู้ใช้ที่มีบทบาทสูงกว่าคุณได้",
+  CANNOT_MODIFY_SELF: "ไม่สามารถเปลี่ยนบทบาท สถานะ หรือรหัสผ่านของตัวเองในหน้านี้ได้",
+  LAST_OWNER: "ต้องมีเจ้าของร้านที่ใช้งานอยู่อย่างน้อยหนึ่งคน",
+  USER_NOT_FOUND: "ไม่พบผู้ใช้",
+  VALIDATION_ERROR: "ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง",
+};
+
+/** Turn an API error response (or a thrown error) into a Thai message for the user. */
+export function errorMessage(error: unknown): string {
+  const body = error as ApiErrorBody | undefined;
+  const code = body?.error?.code;
+  if (code && MESSAGES[code]) return MESSAGES[code];
+  return "เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง";
+}
+
+export const ROLE_LABELS: Record<string, string> = {
+  owner: "เจ้าของร้าน",
+  admin: "ผู้ดูแลระบบ",
+  manager: "ผู้จัดการ",
+  cashier: "แคชเชียร์",
+  staff: "พนักงาน",
+  kitchen: "ครัว",
+};

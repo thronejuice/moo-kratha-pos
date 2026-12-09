@@ -32,6 +32,26 @@ git config core.hooksPath .githooks
 pnpm install
 ```
 
+แล้วตั้ง `JWT_SECRET` ใน `.env` (จำเป็น, สร้างด้วย `openssl rand -base64 48`)
+และ `COOKIE_SECURE` (ค่าเริ่มต้น `true`; ตั้งเป็น `false` เฉพาะเมื่อเข้าผ่าน HTTP จากเครื่องอื่นจนกว่าจะมี HTTPS ใน Phase 5)
+
+## ผู้ใช้และสิทธิ์ (Auth / RBAC / Audit)
+
+- Access token (JWT, 15 นาที) เก็บในหน่วยความจำของเบราว์เซอร์เท่านั้น; refresh token (7 วัน) อยู่ใน cookie
+  `HttpOnly; SameSite=Strict; Path=/api/v1/auth` และหมุนเวียนทุกครั้งที่ใช้ — ใช้ token เก่าซ้ำจะยกเลิกทั้งชุด
+- รหัสผ่าน Argon2id (10–128 ตัวอักษร), ล็อก 5 นาทีหลังผิด 5 ครั้ง
+- 6 บทบาท: owner, admin, manager, cashier, staff, kitchen (1 คน 1 บทบาท; จัดการได้เฉพาะบทบาทที่ต่ำกว่า)
+- บันทึกการใช้งาน (audit log) ที่ `/admin/audit`
+- การป้องกันหน้า `/admin` ฝั่งเว็บทำใน client (`AdminShell`) เพราะ refresh cookie จำกัดอยู่ที่ `/api/v1/auth`
+  จึงไม่ถูกส่งให้ Next ตรวจ; backend ยังเป็นผู้ตัดสินสิทธิ์จริงทุกคำขอ
+
+สร้างเจ้าของร้านคนแรก (รหัสผ่านถามแบบซ่อน ไม่รับผ่าน flag/env):
+
+```bash
+docker compose run --rm --entrypoint /usr/local/bin/seed-admin api -username owner -display-name "เจ้าของร้าน"
+# หรือเมื่อรันบนเครื่อง:  cd apps/api && go run ./cmd/seed-admin -username owner -display-name "เจ้าของร้าน"
+```
+
 ## พัฒนาบนเครื่อง (ประหยัด RAM: รันแค่ Postgres ใน Docker)
 
 ```bash

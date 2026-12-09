@@ -8,14 +8,21 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/recover"
 	"github.com/gofiber/fiber/v3/middleware/requestid"
+	"gorm.io/gorm"
 
+	"moo-kratha-pos/api/internal/audit"
+	"moo-kratha-pos/api/internal/auth"
+	"moo-kratha-pos/api/internal/config"
 	"moo-kratha-pos/api/internal/health"
 	"moo-kratha-pos/api/internal/httpx"
+	"moo-kratha-pos/api/internal/users"
 )
 
 // Deps are the dependencies the HTTP layer needs.
 type Deps struct {
-	DB     health.Pinger
+	Pinger health.Pinger
+	Gorm   *gorm.DB
+	Config config.Config
 	Logger *slog.Logger
 }
 
@@ -26,6 +33,10 @@ func New(d Deps) *fiber.App {
 		ErrorHandler: httpx.ErrorHandler,
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 10 * time.Second,
+		// nginx (private Docker network) sets X-Real-IP; only trust it from private/loopback peers.
+		ProxyHeader:      "X-Real-IP",
+		TrustProxy:       true,
+		TrustProxyConfig: fiber.TrustProxyConfig{Loopback: true, Private: true},
 	})
 
 	app.Use(recover.New())
@@ -33,7 +44,17 @@ func New(d Deps) *fiber.App {
 	app.Use(requestLogger(d.Logger))
 
 	v1 := app.Group("/api/v1")
-	health.New(d.DB).Register(v1)
+	health.New(d.Pinger).Register(v1)
+
+	tokens := auth.NewTokenIssuer(d.Config.JWTSecret, d.Config.AccessTTL)
+	store := users.NewStore(d.Gorm)
+	authSvc := auth.NewService(d.Gorm, tokens, d.Config.RefreshTTL)
+	authH := auth.NewHandler(authSvc, store, tokens, d.Config.CookieSecure)
+	authH.Register(v1)
+
+	admin := v1.Group("/admin", authH.Authenticate())
+	users.NewHandler(d.Gorm).Register(admin)
+	audit.NewHandler(d.Gorm).Register(admin)
 
 	return app
 }

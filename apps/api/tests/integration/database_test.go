@@ -61,11 +61,12 @@ func TestReadyWithRealDatabase(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 
-	app := server.New(server.Deps{DB: db, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	app := server.New(server.Deps{Pinger: db, Gorm: db.Gorm, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	resp, err := app.Test(httptest.NewRequest("GET", "/api/v1/ready", nil))
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != 200 {
 		t.Fatalf("expected 200, got %d", resp.StatusCode)
 	}
