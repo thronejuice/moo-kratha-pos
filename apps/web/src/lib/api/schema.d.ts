@@ -1183,7 +1183,37 @@ export interface paths {
         /** Every order of the table, whoever placed it, oldest first */
         get: operations["listCustomerOrders"];
         put?: never;
-        post?: never;
+        /**
+         * Send the guests' basket to the kitchen
+         * @description Requires an `Idempotency-Key` header (a UUID made once per tap on send). A repeat with the same key and basket returns the
+         *     first order with 200 and `Idempotent-Replayed true`; the same key with another basket is IDEMPOTENCY_KEY_REUSED (422).
+         *     The order goes straight to pending with source qr. Limits come from restaurant settings: QUANTITY_LIMIT (400),
+         *     TOO_MANY_PENDING (409). SESSION_EXPIRED and SESSION_NOT_ACTIVE (409) stop ordering; a manager can still order at the POS.
+         *     Included items must be in the session's package (ITEM_NOT_IN_PACKAGE).
+         */
+        post: operations["submitCustomerOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customer/order-items/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo a pending dish shortly after ordering it
+         * @description Only items of QR orders, still pending, within qr_cancel_window_seconds. Otherwise CANCEL_NOT_ALLOWED (409).
+         */
+        post: operations["cancelCustomerOrderItem"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1432,6 +1462,12 @@ export interface components {
             rounding_mode: "none" | "baht";
             /** @description A released table waits in cleaning until staff mark it ready */
             require_cleaning: boolean;
+            /** @description Most of one item a guest can order at once */
+            qr_max_item_quantity: number;
+            /** @description Pending items a table may have at once */
+            qr_max_pending_items: number;
+            /** @description Seconds a guest may cancel a pending item */
+            qr_cancel_window_seconds: number;
             /** Format: date-time */
             updated_at: string;
         };
@@ -1811,6 +1847,9 @@ export interface components {
             /** @enum {string} */
             rounding_mode?: "none" | "baht";
             require_cleaning?: boolean;
+            qr_max_item_quantity?: number;
+            qr_max_pending_items?: number;
+            qr_cancel_window_seconds?: number;
         };
         UpdateBranchRequest: {
             name?: string;
@@ -2102,6 +2141,21 @@ export interface components {
             created_at: string;
             items: components["schemas"]["CustomerOrderItem"][];
         };
+        CustomerOrderResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["CustomerOrder"];
+        };
+        CustomerOrderLine: {
+            /** Format: uuid */
+            menu_item_id: string;
+            quantity: number;
+            note?: string;
+        };
+        CustomerOrderRequest: {
+            note?: string;
+            items: components["schemas"]["CustomerOrderLine"][];
+        };
         CustomerOrderListResponse: {
             /** @constant */
             success: true;
@@ -2109,7 +2163,7 @@ export interface components {
         };
     };
     responses: {
-        /** @description Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT, PACKAGE_NOT_FOUND, PACKAGE_NAME_TAKEN, PACKAGE_IN_USE, GUEST_TYPE_NOT_FOUND, GUEST_TYPE_NAME_TAKEN, GUEST_TYPE_IN_USE, HEIGHT_RANGE_OVERLAP, SESSION_NOT_FOUND, SESSION_NOT_OPEN, SESSION_NOT_ACTIVE, TABLE_OCCUPIED, TABLE_DISABLED, TABLE_CLEANING, TABLE_NOT_CLEANING, INVALID_PACKAGE, ORDER_ITEM_NOT_FOUND, SESSION_EXPIRED, SESSION_HAS_ORDERS, ITEM_NOT_IN_PACKAGE, INVALID_TRANSITION, ITEM_ALREADY_CANCELLED, SESSION_HAS_PAYMENTS, SESSION_NOT_PENDING_PAYMENT, ALREADY_PAID, PARTIAL_PAYMENT_NOT_SUPPORTED, INSUFFICIENT_CASH, DISCOUNT_TOO_LARGE, DISCOUNT_NOT_FOUND, PAYMENT_NOT_FOUND, PAYMENT_ALREADY_VOIDED, BALANCE_DUE, SESSION_NOT_CLOSED, QR_NOT_FOUND, NO_ACTIVE_SESSION, SESSION_ENDED. */
+        /** @description Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT, PACKAGE_NOT_FOUND, PACKAGE_NAME_TAKEN, PACKAGE_IN_USE, GUEST_TYPE_NOT_FOUND, GUEST_TYPE_NAME_TAKEN, GUEST_TYPE_IN_USE, HEIGHT_RANGE_OVERLAP, SESSION_NOT_FOUND, SESSION_NOT_OPEN, SESSION_NOT_ACTIVE, TABLE_OCCUPIED, TABLE_DISABLED, TABLE_CLEANING, TABLE_NOT_CLEANING, INVALID_PACKAGE, ORDER_ITEM_NOT_FOUND, SESSION_EXPIRED, SESSION_HAS_ORDERS, ITEM_NOT_IN_PACKAGE, INVALID_TRANSITION, ITEM_ALREADY_CANCELLED, SESSION_HAS_PAYMENTS, SESSION_NOT_PENDING_PAYMENT, ALREADY_PAID, PARTIAL_PAYMENT_NOT_SUPPORTED, INSUFFICIENT_CASH, DISCOUNT_TOO_LARGE, DISCOUNT_NOT_FOUND, PAYMENT_NOT_FOUND, PAYMENT_ALREADY_VOIDED, BALANCE_DUE, SESSION_NOT_CLOSED, QR_NOT_FOUND, NO_ACTIVE_SESSION, SESSION_ENDED, QUANTITY_LIMIT, TOO_MANY_PENDING, CANCEL_NOT_ALLOWED, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED (422). */
         Error: {
             headers: {
                 [name: string]: unknown;
@@ -4246,6 +4300,70 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    submitCustomerOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Repeat of an earlier submit; the first order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerOrderResponse"];
+                };
+            };
+            /** @description Order placed */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerOrderResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    cancelCustomerOrderItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The order after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerOrderResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
 }

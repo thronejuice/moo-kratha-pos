@@ -24,8 +24,11 @@ type Restaurant struct {
 	Name              string    `json:"name"`
 	VATRate           float64   `gorm:"column:vat_rate" json:"vat_rate"`
 	ServiceChargeRate float64   `gorm:"column:service_charge_rate" json:"service_charge_rate"`
-	RoundingMode      string    `json:"rounding_mode"`    // none | baht (applies to the final total only)
-	RequireCleaning   bool      `json:"require_cleaning"` // a released table waits in "cleaning" until staff mark it ready
+	RoundingMode      string    `json:"rounding_mode"`                                                   // none | baht (applies to the final total only)
+	RequireCleaning   bool      `json:"require_cleaning"`                                                // a released table waits in "cleaning" until staff mark it ready
+	QRMaxItemQuantity int       `gorm:"column:qr_max_item_quantity" json:"qr_max_item_quantity"`         // most of one item a guest can order at once
+	QRMaxPending      int       `gorm:"column:qr_max_pending_items" json:"qr_max_pending_items"`         // live pending items a table may have
+	QRCancelWindow    int       `gorm:"column:qr_cancel_window_seconds" json:"qr_cancel_window_seconds"` // seconds a guest may cancel a pending item
 	UpdatedAt         time.Time `json:"updated_at"`
 }
 
@@ -51,6 +54,9 @@ type RestaurantInput struct {
 	ServiceChargeRate *float64 `json:"service_charge_rate" validate:"omitempty,gte=0,lte=100"`
 	RoundingMode      *string  `json:"rounding_mode" validate:"omitempty,oneof=none baht"`
 	RequireCleaning   *bool    `json:"require_cleaning"`
+	QRMaxItemQuantity *int     `json:"qr_max_item_quantity" validate:"omitempty,gte=1,lte=99"`
+	QRMaxPending      *int     `json:"qr_max_pending_items" validate:"omitempty,gte=1,lte=500"`
+	QRCancelWindow    *int     `json:"qr_cancel_window_seconds" validate:"omitempty,gte=0,lte=3600"`
 }
 
 // BranchInput holds optional changes; nil fields are left unchanged.
@@ -129,6 +135,15 @@ func (s *Service) UpdateRestaurant(ctx context.Context, p *authz.Principal, in R
 		}
 		if in.RequireCleaning != nil {
 			upd["require_cleaning"] = *in.RequireCleaning
+		}
+		if in.QRMaxItemQuantity != nil {
+			upd["qr_max_item_quantity"] = *in.QRMaxItemQuantity
+		}
+		if in.QRMaxPending != nil {
+			upd["qr_max_pending_items"] = *in.QRMaxPending
+		}
+		if in.QRCancelWindow != nil {
+			upd["qr_cancel_window_seconds"] = *in.QRCancelWindow
 		}
 		if len(upd) > 0 {
 			if err := tx.Table("restaurants").Where("id = ?", p.RestaurantID).Updates(upd).Error; err != nil {

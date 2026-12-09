@@ -19,8 +19,8 @@ import (
 type Handler struct{ svc *Service }
 
 // NewHandler creates the customer handler. secret signs customer tokens.
-func NewHandler(db *gorm.DB, secret string) *Handler {
-	return &Handler{svc: NewService(db, NewSigner(secret))}
+func NewHandler(db *gorm.DB, secret string, loc *time.Location) *Handler {
+	return &Handler{svc: NewService(db, NewSigner(secret), loc)}
 }
 
 type sessionKey struct{}
@@ -41,6 +41,8 @@ func (h *Handler) RegisterPublic(r fiber.Router) {
 	g.Get("/session", h.authenticate, h.session)
 	g.Get("/menu", h.authenticate, h.menu)
 	g.Get("/orders", h.authenticate, h.orders)
+	g.Post("/orders", h.authenticate, h.submit)
+	g.Post("/order-items/:id/cancel", h.authenticate, h.cancel)
 }
 
 // RegisterAdmin mounts the staff routes on the authenticated /admin group.
@@ -98,6 +100,55 @@ func (h *Handler) menu(c fiber.Ctx) error {
 
 func (h *Handler) orders(c fiber.Ctx) error {
 	out, err := h.svc.Orders(c.Context(), current(c))
+	if err != nil {
+		return err
+	}
+	return httpx.OK(c, fiber.StatusOK, out)
+}
+
+type lineRequest struct {
+	MenuItemID uuid.UUID `json:"menu_item_id" validate:"required"`
+	Quantity   int       `json:"quantity" validate:"required,gte=1,lte=99"`
+	Note       string    `json:"note" validate:"max=200"`
+}
+
+type submitRequest struct {
+	Note  string        `json:"note" validate:"max=500"`
+	Items []lineRequest `json:"items" validate:"required,min=1,max=50,dive"`
+}
+
+// submit places an order. The Idempotency-Key header (a UUID the browser makes once per tap on "send") makes a
+// retry after a dropped connection safe.
+func (h *Handler) submit(c fiber.Ctx) error {
+	key, err := uuid.Parse(c.Get("Idempotency-Key"))
+	if err != nil {
+		return httpx.NewError(fiber.StatusBadRequest, "IDEMPOTENCY_KEY_REQUIRED", "Send an Idempotency-Key header with a UUID")
+	}
+	var req submitRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		return err
+	}
+	lines := make([]LineInput, len(req.Items))
+	for i, it := range req.Items {
+		lines[i] = LineInput(it)
+	}
+	out, replayed, err := h.svc.SubmitOrder(c.Context(), current(c), key, req.Note, lines, audit.MetaFrom(c))
+	if err != nil {
+		return err
+	}
+	if replayed {
+		c.Set("Idempotent-Replayed", "true")
+		return httpx.OK(c, fiber.StatusOK, out)
+	}
+	return httpx.OK(c, fiber.StatusCreated, out)
+}
+
+func (h *Handler) cancel(c fiber.Ctx) error {
+	id, err := tableID(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.CancelItem(c.Context(), current(c), id, audit.MetaFrom(c))
 	if err != nil {
 		return err
 	}

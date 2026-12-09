@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.9.0
+  version: 0.10.0
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
@@ -1503,6 +1503,60 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/CustomerOrderListResponse" }
         "401": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: submitCustomerOrder
+      summary: Send the guests' basket to the kitchen
+      description: |
+        Requires an `Idempotency-Key` header (a UUID made once per tap on send). A repeat with the same key and basket returns the
+        first order with 200 and `Idempotent-Replayed true`; the same key with another basket is IDEMPOTENCY_KEY_REUSED (422).
+        The order goes straight to pending with source qr. Limits come from restaurant settings: QUANTITY_LIMIT (400),
+        TOO_MANY_PENDING (409). SESSION_EXPIRED and SESSION_NOT_ACTIVE (409) stop ordering; a manager can still order at the POS.
+        Included items must be in the session's package (ITEM_NOT_IN_PACKAGE).
+      tags: [customer]
+      security: [{ customerAuth: [] }]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerOrderRequest" }
+      responses:
+        "200":
+          description: Repeat of an earlier submit; the first order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerOrderResponse" }
+        "201":
+          description: Order placed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerOrderResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /customer/order-items/{id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: cancelCustomerOrderItem
+      summary: Undo a pending dish shortly after ordering it
+      description: Only items of QR orders, still pending, within qr_cancel_window_seconds. Otherwise CANCEL_NOT_ALLOWED (409).
+      tags: [customer]
+      security: [{ customerAuth: [] }]
+      responses:
+        "200":
+          description: The order after the change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerOrderResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     bearerAuth:
@@ -1529,7 +1583,7 @@ components:
       schema: { type: integer, minimum: 0, default: 0 }
   responses:
     Error:
-      description: Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT, PACKAGE_NOT_FOUND, PACKAGE_NAME_TAKEN, PACKAGE_IN_USE, GUEST_TYPE_NOT_FOUND, GUEST_TYPE_NAME_TAKEN, GUEST_TYPE_IN_USE, HEIGHT_RANGE_OVERLAP, SESSION_NOT_FOUND, SESSION_NOT_OPEN, SESSION_NOT_ACTIVE, TABLE_OCCUPIED, TABLE_DISABLED, TABLE_CLEANING, TABLE_NOT_CLEANING, INVALID_PACKAGE, ORDER_ITEM_NOT_FOUND, SESSION_EXPIRED, SESSION_HAS_ORDERS, ITEM_NOT_IN_PACKAGE, INVALID_TRANSITION, ITEM_ALREADY_CANCELLED, SESSION_HAS_PAYMENTS, SESSION_NOT_PENDING_PAYMENT, ALREADY_PAID, PARTIAL_PAYMENT_NOT_SUPPORTED, INSUFFICIENT_CASH, DISCOUNT_TOO_LARGE, DISCOUNT_NOT_FOUND, PAYMENT_NOT_FOUND, PAYMENT_ALREADY_VOIDED, BALANCE_DUE, SESSION_NOT_CLOSED, QR_NOT_FOUND, NO_ACTIVE_SESSION, SESSION_ENDED.
+      description: Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT, PACKAGE_NOT_FOUND, PACKAGE_NAME_TAKEN, PACKAGE_IN_USE, GUEST_TYPE_NOT_FOUND, GUEST_TYPE_NAME_TAKEN, GUEST_TYPE_IN_USE, HEIGHT_RANGE_OVERLAP, SESSION_NOT_FOUND, SESSION_NOT_OPEN, SESSION_NOT_ACTIVE, TABLE_OCCUPIED, TABLE_DISABLED, TABLE_CLEANING, TABLE_NOT_CLEANING, INVALID_PACKAGE, ORDER_ITEM_NOT_FOUND, SESSION_EXPIRED, SESSION_HAS_ORDERS, ITEM_NOT_IN_PACKAGE, INVALID_TRANSITION, ITEM_ALREADY_CANCELLED, SESSION_HAS_PAYMENTS, SESSION_NOT_PENDING_PAYMENT, ALREADY_PAID, PARTIAL_PAYMENT_NOT_SUPPORTED, INSUFFICIENT_CASH, DISCOUNT_TOO_LARGE, DISCOUNT_NOT_FOUND, PAYMENT_NOT_FOUND, PAYMENT_ALREADY_VOIDED, BALANCE_DUE, SESSION_NOT_CLOSED, QR_NOT_FOUND, NO_ACTIVE_SESSION, SESSION_ENDED, QUANTITY_LIMIT, TOO_MANY_PENDING, CANCEL_NOT_ALLOWED, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED (422).
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
@@ -1792,7 +1846,7 @@ components:
         is_active: { type: boolean }
     Restaurant:
       type: object
-      required: [id, name, vat_rate, service_charge_rate, rounding_mode, require_cleaning, updated_at]
+      required: [id, name, vat_rate, service_charge_rate, rounding_mode, require_cleaning, qr_max_item_quantity, qr_max_pending_items, qr_cancel_window_seconds, updated_at]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -1800,6 +1854,9 @@ components:
         service_charge_rate: { type: number, minimum: 0, maximum: 100, description: Percent }
         rounding_mode: { type: string, enum: [none, baht] }
         require_cleaning: { type: boolean, description: A released table waits in cleaning until staff mark it ready }
+        qr_max_item_quantity: { type: integer, minimum: 1, maximum: 99, description: Most of one item a guest can order at once }
+        qr_max_pending_items: { type: integer, minimum: 1, maximum: 500, description: Pending items a table may have at once }
+        qr_cancel_window_seconds: { type: integer, minimum: 0, maximum: 3600, description: Seconds a guest may cancel a pending item }
         updated_at: { type: string, format: date-time }
     Branch:
       type: object
@@ -2181,6 +2238,9 @@ components:
         service_charge_rate: { type: number, minimum: 0, maximum: 100 }
         rounding_mode: { type: string, enum: [none, baht] }
         require_cleaning: { type: boolean }
+        qr_max_item_quantity: { type: integer, minimum: 1, maximum: 99 }
+        qr_max_pending_items: { type: integer, minimum: 1, maximum: 500 }
+        qr_cancel_window_seconds: { type: integer, minimum: 0, maximum: 3600 }
     UpdateBranchRequest:
       type: object
       additionalProperties: false
@@ -2493,6 +2553,25 @@ components:
         note: { type: string }
         created_at: { type: string, format: date-time }
         items: { type: array, items: { $ref: "#/components/schemas/CustomerOrderItem" } }
+    CustomerOrderResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/CustomerOrder" }
+    CustomerOrderLine:
+      type: object
+      required: [menu_item_id, quantity]
+      properties:
+        menu_item_id: { type: string, format: uuid }
+        quantity: { type: integer, minimum: 1, maximum: 99 }
+        note: { type: string, maxLength: 200 }
+    CustomerOrderRequest:
+      type: object
+      required: [items]
+      properties:
+        note: { type: string, maxLength: 500 }
+        items: { type: array, minItems: 1, maxItems: 50, items: { $ref: "#/components/schemas/CustomerOrderLine" } }
     CustomerOrderListResponse:
       type: object
       required: [success, data]
