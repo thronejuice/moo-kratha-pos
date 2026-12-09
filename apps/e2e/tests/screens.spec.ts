@@ -1,16 +1,32 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { OwnerApi, OWNER_USER, ownerPassword, RUN } from "./helpers";
 
-// The restaurant's monitor and the guest's phone notifications.
+// The restaurant's monitor, the guest's phone notifications and the kitchen display.
 test.describe.configure({ mode: "serial" });
 
 const TABLE = `M1-${RUN}`;
 let api: OwnerApi;
 let qrToken: string;
 let itemId: string;
+let sessionId: string;
+
+/** Counts the beeps a page plays; call before it loads. */
+async function countBeeps(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { beeps: number };
+    w.beeps = 0;
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (when?: number) {
+      w.beeps++;
+      start.call(this, when);
+    };
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { beeps: number }).beeps);
+}
 
 test.beforeAll(async () => {
   api = await OwnerApi.login();
@@ -35,10 +51,11 @@ test.beforeAll(async () => {
     name: `ลูกค้าจอ ${RUN}`,
     price_percent: 100,
   });
-  await api.post(`/pos/tables/${String(table.id)}/open`, {
+  const session = await api.post(`/pos/tables/${String(table.id)}/open`, {
     package_id: pkg.id,
     guests: [{ guest_type_id: guestType.id, count: 2 }],
   });
+  sessionId = String(session.id);
   qrToken = String(
     (await api.get(`/admin/tables/${String(table.id)}/qr`)).token,
   );
@@ -51,17 +68,7 @@ test("the monitor lists a guest's QR order and beeps, without showing money", as
   page,
   request,
 }) => {
-  await page.addInitScript(() => {
-    const w = window as unknown as { beeps: number };
-    w.beeps = 0;
-    const start = OscillatorNode.prototype.start;
-    OscillatorNode.prototype.start = function (when?: number) {
-      w.beeps++;
-      start.call(this, when);
-    };
-  });
-  const beeps = () =>
-    page.evaluate(() => (window as unknown as { beeps: number }).beeps);
+  const beeps = await countBeeps(page);
 
   // sign-in brings you back to the monitor
   await page.goto("/monitor");
@@ -157,4 +164,79 @@ test("a guest turns on notifications and the service worker shows a push", async
     })
     .toEqual([`โต๊ะ ${TABLE}|เหลือเวลาอีก 10 นาที`]);
   await context.close();
+});
+
+test("the kitchen takes an order to the table and the guest follows each step", async ({
+  browser,
+}) => {
+  const COOK = `cook${RUN}`;
+  const password = `Pw-${randomBytes(12).toString("hex")}`;
+  await api.post("/admin/users", {
+    username: COOK,
+    display_name: "ครัว E2E",
+    password,
+    role_id: await api.roleId("kitchen"),
+  });
+  // one dish per station; they are not part of the package, so they are priced extras
+  const dish = async (station: string, name: string) => {
+    const cat = await api.post("/admin/menu-categories", {
+      name: `หมวด${station} ${RUN}`,
+      station,
+    });
+    const item = await api.post("/admin/menu-items", {
+      category_id: cat.id,
+      name,
+      pricing_type: "extra",
+      price: 40,
+    });
+    return { menu_item_id: item.id, quantity: 1 };
+  };
+  const hot = `ซุป ${RUN}`;
+  const cold = `โซดา ${RUN}`;
+  const lines = [await dish(`ครัว${RUN}`, hot), await dish(`บาร์${RUN}`, cold)];
+
+  const cook = await browser.newPage();
+  const beeps = await countBeeps(cook);
+  await cook.goto("/kitchen");
+  await cook.getByLabel("ชื่อผู้ใช้").fill(COOK);
+  await cook.getByLabel("รหัสผ่าน").fill(password);
+  await cook.getByRole("button", { name: "เข้าสู่ระบบ" }).click();
+  await expect(cook.getByRole("heading", { name: "จอครัว" })).toBeVisible();
+  await expect(cook.getByText("เชื่อมต่อสด")).toBeVisible();
+  await cook.getByRole("button", { name: "เปิดเสียง" }).click();
+  await expect.poll(beeps).toBe(1);
+
+  const guest = await browser.newPage();
+  await guest.goto(`/t/${qrToken}`);
+  await guest.getByRole("tab", { name: "ออเดอร์" }).click();
+
+  const order = await api.post(`/pos/sessions/${sessionId}/orders`, {
+    items: lines,
+  });
+  const number = String(order.order_number);
+  const card = cook.getByRole("listitem", { name: `โต๊ะ ${TABLE} ${number}` });
+  await expect(card).toBeVisible({ timeout: 3000 });
+  await expect.poll(beeps).toBe(2);
+  await expect(cook.getByText("บาท")).toHaveCount(0);
+
+  await cook.getByRole("button", { name: `บาร์${RUN}` }).click();
+  await expect(card.getByText(`${cold} × 1`)).toBeVisible();
+  await expect(card.getByText(`${hot} × 1`)).toHaveCount(0);
+  await cook.getByRole("button", { name: "ทุกสถานี" }).click();
+
+  const onPhone = guest.getByRole("listitem", { name: `ออเดอร์ ${number}` });
+  for (const [button, label] of [
+    ["รับทั้งออเดอร์", "กำลังทำ"],
+    ["พร้อมเสิร์ฟทั้งออเดอร์", "พร้อมเสิร์ฟ"],
+    ["เสิร์ฟทั้งออเดอร์", "เสิร์ฟแล้ว"],
+  ]) {
+    await card.getByRole("button", { name: button }).click();
+    await expect(onPhone.getByText(label, { exact: true })).toHaveCount(2);
+  }
+  await expect(card).toHaveCount(0);
+  await cook.getByText(/^เสิร์ฟแล้ววันนี้/).click();
+  await expect(cook.getByText(new RegExp(number))).toBeVisible();
+
+  await guest.close();
+  await cook.close();
 });

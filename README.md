@@ -91,6 +91,8 @@ docker compose run --rm --entrypoint /usr/local/bin/seed-demo api
 
 **Phase 5:** จอร้าน `/monitor` (สถานะโต๊ะ เวลาถอยหลัง การแจ้งเตือนของวันนี้ เสียงเตือน), Web Push เตือนเวลาให้ลูกค้า (ต้องตั้ง `VAPID_*`), PWA และ HTTPS แบบเลือกเปิด การตัดสินใจอยู่ใน [docs/phase5.md](docs/phase5.md)
 
+**Phase 6:** จอครัว `/kitchen` (การ์ดต่อออเดอร์ รับ/พร้อมเสิร์ฟ/เสิร์ฟแล้ว กรองตามสถานี เสียงออเดอร์ใหม่) การตัดสินใจอยู่ใน [docs/phase6.md](docs/phase6.md)
+
 ## พัฒนาบนเครื่อง (ประหยัด RAM: รันแค่ Postgres ใน Docker)
 
 ```bash

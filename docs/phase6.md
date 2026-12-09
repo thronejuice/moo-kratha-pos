@@ -13,3 +13,7 @@
 1. API: `ready`, station, `GET /pos/kitchen`.
 2. `/kitchen` page with sound, station field in the menu screen.
 3. Browser tests.
+
+## Browser tests (part 3)
+`apps/e2e/tests/screens.spec.ts`: a kitchen user signs in to `/kitchen`, a new order appears and beeps without
+prices, the station filter hides other stations' dishes, and the guest's phone follows each step to served.
