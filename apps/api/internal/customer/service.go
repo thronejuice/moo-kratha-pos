@@ -103,9 +103,6 @@ func (s *Service) Resolve(ctx context.Context, qr string) (*ResolveResult, error
 	if err != nil {
 		return nil, fmt.Errorf("find session: %w", err)
 	}
-	if ss.Status != sessions.StatusActive {
-		return nil, httpx.NewError(fiber.StatusConflict, "SESSION_NOT_ACTIVE", "This table is being billed; please ask the staff")
-	}
 	token, err := s.signer.Issue(ss.ID)
 	if err != nil {
 		return nil, err

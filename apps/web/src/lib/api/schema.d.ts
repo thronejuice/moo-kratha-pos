@@ -1127,7 +1127,8 @@ export interface paths {
         /**
          * Scan a table QR code and get a customer token for its current session
          * @description No sign-in. Rate limited to 60 requests per minute per IP. QR_NOT_FOUND (404) for an unknown token or a disabled table,
-         *     NO_ACTIVE_SESSION (409) when the table is not open, SESSION_NOT_ACTIVE (409) while the table is being billed.
+         *     NO_ACTIVE_SESSION (409) when the table is not open. While the table is being billed the guest still gets a token
+         *     so a reloaded page can look at the menu and orders; ordering then fails with SESSION_NOT_ACTIVE (409).
          */
         post: operations["resolveQr"];
         delete?: never;

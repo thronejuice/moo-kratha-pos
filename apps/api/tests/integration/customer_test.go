@@ -142,8 +142,8 @@ func TestResolveRejectsBadAndUnusableCodes(t *testing.T) {
 	}
 
 	must(t, c.f.db.Exec(`UPDATE dining_sessions SET status = 'payment_pending' WHERE id = ?`, c.sess.ID).Error)
-	if r := c.resolve(t, c.qr.Token); r.status != 409 || r.env.code() != "SESSION_NOT_ACTIVE" {
-		t.Errorf("payment pending: %d %s", r.status, r.raw)
+	if r := c.resolve(t, c.qr.Token); r.status != 200 {
+		t.Errorf("payment pending: a guest can still look: %d %s", r.status, r.raw)
 	}
 	must(t, c.f.db.Exec(`UPDATE dining_sessions SET status = 'cancelled' WHERE id = ?`, c.sess.ID).Error)
 	if r := c.resolve(t, c.qr.Token); r.status != 409 || r.env.code() != "NO_ACTIVE_SESSION" {
