@@ -76,7 +76,7 @@ type Json = Record<string, unknown>;
 export class OwnerApi {
   private constructor(
     private readonly ctx: APIRequestContext,
-    private readonly token: string,
+    private token: string,
   ) {}
 
   static async login(): Promise<OwnerApi> {
@@ -129,6 +129,17 @@ export class OwnerApi {
     const role = roles.find((r) => r.code === code);
     expect(role, `role ${code}`).toBeTruthy();
     return role!.id;
+  }
+
+  /** Moves this API session into another branch (the owner may enter any), like the branch switcher does. */
+  async selectBranch(branchId: string): Promise<void> {
+    const res = await this.ctx.post("/api/v1/auth/select-branch", {
+      data: { branch_id: branchId },
+      headers: { Authorization: `Bearer ${this.token}` },
+    });
+    expect(res.ok(), `select-branch: ${await res.text()}`).toBeTruthy();
+    const body = (await res.json()) as { data: { access_token: string } };
+    this.token = body.data.access_token;
   }
 
   dispose = () => this.ctx.dispose();

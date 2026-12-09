@@ -22,6 +22,43 @@ import { NativeSelect } from "./native-select";
 
 export type User = components["schemas"]["User"];
 export type Role = components["schemas"]["Role"];
+export type Branch = components["schemas"]["BranchSummary"];
+
+/** Branch checkboxes for the user form. The first checked branch in the list is the user's home branch. */
+function BranchChecks({
+  branches,
+  value,
+  onChange,
+}: {
+  branches: Branch[];
+  value: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-sm font-medium">สาขาที่เข้าได้</legend>
+      {branches.map((b) => (
+        <label key={b.id} className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={value.includes(b.id)}
+            onChange={(e) =>
+              onChange(
+                branches
+                  .map((x) => x.id)
+                  .filter((id) => (id === b.id ? e.target.checked : value.includes(id))),
+              )
+            }
+          />
+          {b.name}
+        </label>
+      ))}
+      <p className="text-muted-foreground text-xs">
+        สาขาแรกในรายการที่เลือกคือสาขาหลัก เจ้าของและผู้ดูแลเข้าได้ทุกสาขาเสมอ
+      </p>
+    </fieldset>
+  );
+}
 
 type BaseProps = { open: boolean; onOpenChange: (open: boolean) => void; onDone: () => void };
 
@@ -38,11 +75,14 @@ export function CreateUserDialog({
   onOpenChange,
   onDone,
   roles,
-}: BaseProps & { roles: Role[] }) {
+  branches = [],
+  defaultBranch,
+}: BaseProps & { roles: Role[]; branches?: Branch[]; defaultBranch?: string }) {
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
   const [roleId, setRoleId] = useState(roles.at(-1)?.id ?? "");
+  const [branchIds, setBranchIds] = useState<string[]>(defaultBranch ? [defaultBranch] : []);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -56,6 +96,7 @@ export function CreateUserDialog({
         display_name: displayName,
         password,
         role_id: roleId || roles.at(-1)?.id || "",
+        ...(branches.length > 0 ? { branch_ids: branchIds } : {}),
       },
     });
     setBusy(false);
@@ -116,8 +157,20 @@ export function CreateUserDialog({
               required
             />
           </div>
+          {branches.length > 0 && (
+            <BranchChecks branches={branches} value={branchIds} onChange={setBranchIds} />
+          )}
           <DialogFooter>
-            <Button type="submit" disabled={busy || !username || !displayName || !password}>
+            <Button
+              type="submit"
+              disabled={
+                busy ||
+                !username ||
+                !displayName ||
+                !password ||
+                (branches.length > 0 && branchIds.length === 0)
+              }
+            >
               {busy ? "กำลังบันทึก…" : "สร้างผู้ใช้"}
             </Button>
           </DialogFooter>
@@ -134,10 +187,12 @@ export function EditUserDialog({
   open,
   onOpenChange,
   onDone,
-}: BaseProps & { user: User; isSelf: boolean; roles: Role[] }) {
+  branches = [],
+}: BaseProps & { user: User; isSelf: boolean; roles: Role[]; branches?: Branch[] }) {
   const [displayName, setDisplayName] = useState(user.display_name);
   const [roleId, setRoleId] = useState(user.role.id);
   const [active, setActive] = useState(user.is_active);
+  const [branchIds, setBranchIds] = useState(user.branches.map((b) => b.id));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -148,6 +203,13 @@ export function EditUserDialog({
     if (displayName.trim() !== user.display_name) body.display_name = displayName.trim();
     if (roleId !== user.role.id) body.role_id = roleId;
     if (active !== user.is_active) body.is_active = active;
+    const before = user.branches.map((b) => b.id);
+    if (
+      branches.length > 0 &&
+      (branchIds.length !== before.length || branchIds.some((id) => !before.includes(id)))
+    ) {
+      body.branch_ids = branchIds;
+    }
     if (Object.keys(body).length === 0) return onOpenChange(false);
 
     setBusy(true);
@@ -209,8 +271,16 @@ export function EditUserDialog({
             />
             เปิดใช้งานบัญชี
           </label>
+          {branches.length > 0 && (
+            <BranchChecks branches={branches} value={branchIds} onChange={setBranchIds} />
+          )}
           <DialogFooter>
-            <Button type="submit" disabled={busy || !displayName.trim()}>
+            <Button
+              type="submit"
+              disabled={
+                busy || !displayName.trim() || (branches.length > 0 && branchIds.length === 0)
+              }
+            >
               {busy ? "กำลังบันทึก…" : "บันทึก"}
             </Button>
           </DialogFooter>
