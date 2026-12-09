@@ -98,3 +98,13 @@ Daily at 04:15, after the business day ends (`crontab -e`, with the real path):
 The backup does not include `.env`; keep a copy apart from it. Backups on the same disk do not survive a disk
 failure: copy them to another machine or a USB drive, and protect them, because they hold customer data and
 password hashes.
+
+## Part 4: guides and browser tests
+
+- [deploy.md](deploy.md): installing on one machine in the shop. `docker-compose.prod.yml` makes the stack HTTPS
+  only (redirect from port 80, HSTS) and caps container logs; `COMPOSE_FILE` in `.env` keeps every command on it.
+  The API image now includes `vapid-keys`, so the shop machine needs only Docker.
+- [manual.md](manual.md): Thai user manual by role.
+- Browser test: the sale made in the POS flow appears in the reports and the CSV, and the audit log filters by person.
+
+Not tried: issuing and renewing a real Let's Encrypt certificate, and an installation on a separate machine.

@@ -2,7 +2,7 @@
 
 ระบบ POS และบริหารจัดการร้านหมูกะทะ (Next.js + Go Fiber + PostgreSQL) รายละเอียดทั้งหมดอยู่ใน [PLAN.md](PLAN.md)
 
-**สถานะ:** Phase 0 — Foundation
+**สถานะ:** Phase 0–7 เสร็จตามแผน ยังไม่ได้ทดลองใช้ในร้านจริง · [คู่มือติดตั้ง](docs/deploy.md) · [คู่มือใช้งาน](docs/manual.md)
 
 ## โครงสร้าง
 
@@ -93,7 +93,7 @@ docker compose run --rm --entrypoint /usr/local/bin/seed-demo api
 
 **Phase 6:** จอครัว `/kitchen` (การ์ดต่อออเดอร์ รับ/พร้อมเสิร์ฟ/เสิร์ฟแล้ว กรองตามสถานี เสียงออเดอร์ใหม่) การตัดสินใจอยู่ใน [docs/phase6.md](docs/phase6.md)
 
-**Phase 7 (กำลังทำ):** รายงานยอดขาย เมนู และการใช้โต๊ะที่ `/admin/reports` พร้อมดาวน์โหลด CSV การตัดสินใจอยู่ใน [docs/phase7.md](docs/phase7.md)
+**Phase 7:** รายงานที่ `/admin/reports`, ตรวจความปลอดภัย, load test (`infra/load/run.sh`), backup/restore (`infra/backup/`) และการติดตั้งแบบ production ([docs/deploy.md](docs/deploy.md)) การตัดสินใจอยู่ใน [docs/phase7.md](docs/phase7.md)
 
 ## พัฒนาบนเครื่อง (ประหยัด RAM: รันแค่ Postgres ใน Docker)
 
