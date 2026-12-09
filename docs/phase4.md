@@ -6,6 +6,7 @@ design; this file records the choices. Four PRs: (1) alert schedule, notificatio
 reconnect and snapshot, (4) e2e.
 
 ## Scheduling: PostgreSQL only (no Redis yet)
+
 - `session_timer_jobs` holds one row per alert of a session: a warning for each package offset (30/10/5 min) and the
   end. Written when a session opens. Extending cancels the pending rows and writes a new generation
   (`{session_id}:warning_30:g2`); cancelling or closing cancels them. Moving a table does not touch the clock.
@@ -20,6 +21,7 @@ reconnect and snapshot, (4) e2e.
   Redis can be added behind the same worker later if more than one instance ever needs it; PostgreSQL stays the truth.
 
 ## Notification events
+
 - `notification_events` (`id` is a sequence, so a screen can ask for "everything after id N"). Kinds:
   `session.warning`, `session.expired`, and `order.created` for orders placed by guests through the QR code.
   Orders placed by staff raise none. Opening/closing tables, item status changes and bills are plain state-change
@@ -27,17 +29,32 @@ reconnect and snapshot, (4) e2e.
 - The unique `event_key` makes raising the same event twice harmless: `{session}:warning_N:gG`, `{session}:expired:gG`,
   `order:{order_id}`.
 
-## Realtime (parts 2 and 3)
-- WebSocket (`gofiber/contrib` websocket). A client first gets a single-use ticket (30 s) with its normal credentials
-  (`POST /ws/ticket`: staff Bearer or customer token), then connects to `/ws?ticket=...`, so no token reaches the access log.
-  The ticket fixes the identity and the rooms: staff join their branch room, guests only their own session's room.
-- Events are small signals (`table.changed`, `order.changed`, ...) and screens refetch from the existing APIs, so
-  permissions and status rules stay in one place. Polling stays as a slower fallback (30 s) while connected.
-- A staff member gets what their permissions allow (`sessions.read`: tables; `orders.read`: orders; the kitchen only
-  orders). Guests get their session's clock, order status and "table closed". Warnings go to both the branch room and
-  the session's room.
-- On reconnect (exponential backoff) the screen reloads a snapshot from the API and sends the last notification id it
-  saw, to receive notifications missed in the last 10 minutes; it dedupes on that id.
-- Limits: 5 connections per user, 200 per branch room, ping every 30 s, drop after 90 s of silence, the client may only
-  send `ack` / `last_id`. nginx needs the `Upgrade` headers and a long read timeout.
+## Realtime
+
+Part 2 (API) is built; part 3 moves the web screens onto it.
+
+- WebSocket (`gofiber/contrib/v3/websocket`) at `GET /api/v1/ws?ticket=...&last_id=N`. A client first gets a
+  single-use ticket (30 s, in memory) with its normal credentials (`POST /pos/ws-ticket` with a staff Bearer,
+  `POST /customer/ws-ticket` with the customer token), so no long-lived token reaches an access log. The ticket
+  fixes the identity and the room: staff join their branch room, guests only their own session's room. Nothing the
+  client sends can change that.
+- Messages are JSON: `hello`, then (only when `last_id` is given) the missed notifications, then live `signal`
+  (`table.changed`, `order.changed`, `config.changed`, with the `session_id` when there is one) and `notification`
+  (`session.warning`, `session.expired`, `order.created`, with an increasing `id`). Screens refetch from the existing
+  APIs on a signal, so permissions and status rules stay in one place. Polling stays as a 30 s fallback.
+- Every successful non-GET under `/pos` signals the branch (and the guests of the session it touched) from one
+  middleware, so a mutation added later signals too. `/admin` writes send `config.changed`. A guest placing or
+  cancelling an order signals the branch and the guest's room, and a placed order also sends its `order.created`
+  notification. The timer worker publishes its warnings and endings through the same hub after the transaction commits.
+- Who gets what: staff by permission (`sessions.read`: `table.changed` and the time notifications; `orders.read`:
+  `order.changed` and `order.created`, so the kitchen sees orders only). Guests get both signals for their session
+  and its time notifications, never `order.created`.
+- Reconnect: exponential backoff, reload a snapshot from the API, then connect with `last_id` (the newest
+  notification id seen) to receive what was missed in the last 10 minutes (`GET /pos/notifications?after=ID` returns
+  the same list over HTTP). Clients dedupe on the id. A first connection has no `last_id` and replays nothing.
+- Limits: 5 connections per user (or per guest session), 200 per branch room, ping every 30 s, drop after 90 s of
+  silence, a 512-byte read limit, the client may only send `ack` and `ping`. A client whose queue is full is dropped
+  (it reloads when it reconnects). Explicit deadlines are set on every read and write: Fiber's 10 s Read/Write
+  timeouts do not apply to the upgraded connection (a test holds a socket for 12 s). nginx passes the `Upgrade`
+  headers for `/api/v1/ws` and reads for up to an hour.
 - The `/monitor` page, sound, Web Push and the history UI belong to Phase 5; Phase 4 provides the room and the events.

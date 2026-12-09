@@ -16,7 +16,34 @@ import (
 )
 
 // Handler serves the guest endpoints (/customer) and the staff QR endpoints (/admin/tables/:id/qr).
-type Handler struct{ svc *Service }
+type Handler struct {
+	svc *Service
+	// onChange is told after a guest placed or cancelled an order; ticket answers a guest's WebSocket ticket
+	// request. Both are set by the server (they come from the realtime hub); nil means no realtime.
+	onChange func(c fiber.Ctx, ss *sessions.Session, newOrder bool)
+	ticket   func(c fiber.Ctx, ss *sessions.Session) error
+}
+
+// OnChange registers the callback run after a guest's order was placed or cancelled.
+func (h *Handler) OnChange(fn func(c fiber.Ctx, ss *sessions.Session, newOrder bool)) {
+	h.onChange = fn
+}
+
+// WithTicket registers the handler that issues WebSocket tickets to guests.
+func (h *Handler) WithTicket(fn func(c fiber.Ctx, ss *sessions.Session) error) { h.ticket = fn }
+
+func (h *Handler) changed(c fiber.Ctx, newOrder bool) {
+	if h.onChange != nil {
+		h.onChange(c, current(c), newOrder)
+	}
+}
+
+func (h *Handler) wsTicket(c fiber.Ctx) error {
+	if h.ticket == nil {
+		return httpx.NewError(fiber.StatusNotFound, "NOT_FOUND", "Realtime is not enabled")
+	}
+	return h.ticket(c, current(c))
+}
 
 // NewHandler creates the customer handler. secret signs customer tokens.
 func NewHandler(db *gorm.DB, secret string, loc *time.Location) *Handler {
@@ -43,6 +70,7 @@ func (h *Handler) RegisterPublic(r fiber.Router) {
 	g.Get("/orders", h.authenticate, h.orders)
 	g.Post("/orders", h.authenticate, h.submit)
 	g.Post("/order-items/:id/cancel", h.authenticate, h.cancel)
+	g.Post("/ws-ticket", h.authenticate, h.wsTicket)
 }
 
 // RegisterAdmin mounts the staff routes on the authenticated /admin group.
@@ -140,6 +168,7 @@ func (h *Handler) submit(c fiber.Ctx) error {
 		c.Set("Idempotent-Replayed", "true")
 		return httpx.OK(c, fiber.StatusOK, out)
 	}
+	h.changed(c, true)
 	return httpx.OK(c, fiber.StatusCreated, out)
 }
 
@@ -152,6 +181,7 @@ func (h *Handler) cancel(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	h.changed(c, false)
 	return httpx.OK(c, fiber.StatusOK, out)
 }
 

@@ -25,6 +25,7 @@ import (
 	"moo-kratha-pos/api/internal/database"
 	"moo-kratha-pos/api/internal/id"
 	"moo-kratha-pos/api/internal/passwords"
+	"moo-kratha-pos/api/internal/realtime"
 	"moo-kratha-pos/api/internal/server"
 	"moo-kratha-pos/api/internal/users"
 )
@@ -60,6 +61,7 @@ type response struct {
 type fixture struct {
 	db           *gorm.DB
 	app          *fiber.App
+	hub          *realtime.Hub
 	restaurantID uuid.UUID
 	branchID     uuid.UUID
 	roles        map[string]uuid.UUID
@@ -72,7 +74,10 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f := &fixture{db: conn.Gorm, restaurantID: id.New(), branchID: id.New(), roles: map[string]uuid.UUID{}}
+	// Short heartbeat so tests can watch it work.
+	f.hub = realtime.New(realtime.Options{PingInterval: time.Second, IdleTimeout: 5 * time.Second, MaxPerUser: 3})
 	f.app, err = server.New(server.Deps{
+		Hub:    f.hub,
 		Pinger: conn, Gorm: conn.Gorm,
 		Config: config.Config{
 			JWTSecret: "integration-test-secret-0123456789abcdef", AccessTTL: 15 * time.Minute, RefreshTTL: 7 * 24 * time.Hour,

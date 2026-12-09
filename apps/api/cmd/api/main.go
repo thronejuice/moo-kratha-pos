@@ -11,6 +11,7 @@ import (
 
 	"moo-kratha-pos/api/internal/config"
 	"moo-kratha-pos/api/internal/database"
+	"moo-kratha-pos/api/internal/realtime"
 	"moo-kratha-pos/api/internal/server"
 	"moo-kratha-pos/api/internal/timers"
 )
@@ -43,13 +44,16 @@ func run(log *slog.Logger) error {
 	}
 	defer func() { _ = db.Close() }()
 
-	app, err := server.New(server.Deps{Pinger: db, Gorm: db.Gorm, Config: cfg, Logger: log})
+	hub := realtime.New(realtime.Options{})
+	app, err := server.New(server.Deps{Pinger: db, Gorm: db.Gorm, Config: cfg, Logger: log, Hub: hub})
 	if err != nil {
 		return err
 	}
 
 	if cfg.TimerWorkerEnabled {
-		go timers.New(db.Gorm, log, cfg.TimerWorkerInterval).Run(ctx)
+		w := timers.New(db.Gorm, log, cfg.TimerWorkerInterval)
+		w.OnEvent(hub.Notify)
+		go w.Run(ctx)
 	}
 
 	errCh := make(chan error, 1)

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.10.1
+  version: 0.11.0
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
@@ -1557,6 +1557,82 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /pos/ws-ticket:
+    post:
+      operationId: createStaffWsTicket
+      summary: Get a single-use ticket to open the WebSocket
+      description: |
+        Needs sessions.read or orders.read. The ticket lives 30 seconds and works once; it fixes the identity and the
+        room (the branch) of the connection. Connect to GET /ws?ticket=...&last_id=N.
+      tags: [realtime]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201":
+          description: The ticket
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WsTicketResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /customer/ws-ticket:
+    post:
+      operationId: createCustomerWsTicket
+      summary: Get a single-use WebSocket ticket for a guest
+      description: Same as the staff ticket; the room is the guest's own dining session.
+      tags: [realtime]
+      security: [{ customerAuth: [] }]
+      responses:
+        "201":
+          description: The ticket
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WsTicketResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+  /pos/notifications:
+    get:
+      operationId: listNotifications
+      summary: Notifications from the last 10 minutes the caller may see
+      description: |
+        Time warnings and "guests ordered" notices after the given id, oldest first (at most 100). The WebSocket
+        sends the same list when it reconnects with last_id.
+      tags: [realtime]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: after
+          in: query
+          required: false
+          schema: { type: integer, format: int64, minimum: 0 }
+      responses:
+        "200":
+          description: Notifications
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationListResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+  /ws:
+    get:
+      operationId: connectWebSocket
+      summary: WebSocket upgrade
+      description: |
+        Messages are JSON. The server sends `hello` first, then (when last_id is given) the notifications missed in
+        the last 10 minutes, then live `signal` messages (topic table.changed | order.changed | config.changed,
+        optionally with the session_id; the client refetches from the normal API) and `notification` messages
+        (kind session.warning | session.expired | order.created, with an increasing id to dedupe on).
+        The client may send only {"type":"ack","last_id":N} and {"type":"ping"} (answered by {"type":"pong"}).
+        The server pings every 30 s and drops a client silent for 90 s; 5 connections per user, 200 per branch.
+      tags: [realtime]
+      parameters:
+        - name: ticket
+          in: query
+          required: true
+          schema: { type: string }
+        - name: last_id
+          in: query
+          required: false
+          schema: { type: integer, format: int64, minimum: 0 }
+      responses:
+        "101": { description: Switching protocols }
+        "401": { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     bearerAuth:
@@ -1593,6 +1669,34 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
   schemas:
+    WsTicketResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data:
+          type: object
+          required: [ticket, expires_at]
+          properties:
+            ticket: { type: string }
+            expires_at: { type: string, format: date-time }
+    RealtimeMessage:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [hello, signal, notification, pong] }
+        topic: { type: string, enum: [table.changed, order.changed, config.changed] }
+        session_id: { type: string, format: uuid }
+        id: { type: integer, format: int64 }
+        kind: { type: string, enum: [session.warning, session.expired, order.created] }
+        payload: { type: object, additionalProperties: true }
+        created_at: { type: string, format: date-time }
+    NotificationListResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { type: array, items: { $ref: "#/components/schemas/RealtimeMessage" } }
     Package:
       type: object
       required: [id, name, description, price, duration_minutes, warning_offsets_minutes, sort_order, is_active, item_ids, created_at, updated_at]
