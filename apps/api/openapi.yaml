@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.19.0
+  version: 0.20.0
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
@@ -1425,6 +1425,109 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /pos/sessions/{id}/approval-requests:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: createApprovalRequest
+      summary: Ask a manager to approve a discount or an extension (permission approvals.request)
+      tags: [pos]
+      description: "One waiting request per session and kind. Nothing changes until a manager approves."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApprovalRequestInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApprovalRequestResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /pos/approval-requests:
+    get:
+      operationId: listApprovalRequests
+      summary: Approval requests of the branch, newest first (permission approvals.request or approvals.decide)
+      tags: [pos]
+      description: "Deciders see every request of the branch; requesters only their own. Waiting requests of closed sessions are left out."
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pending, approved, rejected, cancelled], default: pending } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApprovalRequestListResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /pos/approval-requests/{id}/approve:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: approveApprovalRequest
+      summary: Approve and apply a request (permission approvals.decide)
+      tags: [pos]
+      description: "Applies the discount or extension as the approver. If it is no longer possible the error is returned and the request stays pending. 409 CANNOT_DECIDE_OWN, REQUEST_NOT_PENDING."
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApprovalDecisionInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApprovalRequestResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /pos/approval-requests/{id}/reject:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: rejectApprovalRequest
+      summary: Reject a request (permission approvals.decide)
+      tags: [pos]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApprovalDecisionInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApprovalRequestResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /pos/approval-requests/{id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: cancelApprovalRequest
+      summary: Withdraw your own waiting request (permission approvals.request)
+      tags: [pos]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApprovalRequestResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /pos/sessions/{id}/payments:
     parameters:
       - $ref: "#/components/parameters/Id"
@@ -2655,6 +2758,56 @@ components:
       properties:
         success: { type: boolean, const: true }
         data: { $ref: "#/components/schemas/Receipt" }
+    ApprovalRequestInput:
+      type: object
+      additionalProperties: false
+      required: [kind, reason]
+      properties:
+        kind: { type: string, enum: [discount, extend] }
+        discount_kind: { type: string, enum: [amount, percent], description: Required for kind discount }
+        value: { type: number, exclusiveMinimum: 0, description: Required for kind discount; baht with at most 2 decimals, or a percent up to 100 }
+        minutes: { type: integer, enum: [15, 30, 60], description: Required for kind extend }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    ApprovalDecisionInput:
+      type: object
+      additionalProperties: false
+      properties:
+        note: { type: string, maxLength: 500 }
+    ApprovalRequest:
+      type: object
+      required: [id, kind, status, session_id, table_code, requested_by_name, payload, reason, note, decided_by_name, created_at, decided_at]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [discount, extend] }
+        status: { type: string, enum: [pending, approved, rejected, cancelled] }
+        session_id: { type: string, format: uuid }
+        table_code: { type: string }
+        requested_by_name: { type: string }
+        payload:
+          type: object
+          description: "What was asked: discount_kind and value, or minutes; plus reason"
+          properties:
+            discount_kind: { type: string, enum: [amount, percent] }
+            value: { type: number }
+            minutes: { type: integer }
+            reason: { type: string }
+        reason: { type: string }
+        note: { type: [string, "null"] }
+        decided_by_name: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        decided_at: { type: [string, "null"], format: date-time }
+    ApprovalRequestResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/ApprovalRequest" }
+    ApprovalRequestListResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { type: array, items: { $ref: "#/components/schemas/ApprovalRequest" } }
     DiscountRequest:
       type: object
       additionalProperties: false
