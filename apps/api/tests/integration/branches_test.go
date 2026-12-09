@@ -4,7 +4,9 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/google/uuid"
@@ -86,5 +88,120 @@ func TestLoadPrincipalInRejectsForeignBranch(t *testing.T) {
 	}
 	if p, err := store.LoadPrincipalIn(ctx, owner, third); err != nil || p.BranchID != third {
 		t.Fatalf("owner may enter any branch of the restaurant: %v %+v", err, p)
+	}
+}
+
+// meBranch returns the branch id and branch ids reported by /auth/me.
+func (f *fixture) meBranch(t *testing.T, token string) (uuid.UUID, []uuid.UUID) {
+	t.Helper()
+	r := f.do(t, "GET", "/auth/me", token, nil)
+	if r.status != 200 {
+		t.Fatalf("me: %d %s", r.status, r.raw)
+	}
+	var me struct {
+		Branch   users.BranchView   `json:"branch"`
+		Branches []users.BranchView `json:"branches"`
+	}
+	must(t, json.Unmarshal(r.env.Data, &me))
+	var ids []uuid.UUID
+	for _, b := range me.Branches {
+		ids = append(ids, b.ID)
+	}
+	return me.Branch.ID, ids
+}
+
+func (f *fixture) selectBranch(t *testing.T, token string, branch uuid.UUID, cookie *http.Cookie) response {
+	t.Helper()
+	return f.do(t, "POST", "/auth/select-branch", token, map[string]string{"branch_id": branch.String()}, cookie)
+}
+
+func TestSelectBranchSwitchesScope(t *testing.T) {
+	f := newFixture(t)
+	second := f.addBranch(t, "Second")
+	name, cashier := f.addUser(t, "cashier")
+	f.assignBranch(t, cashier, second)
+	s := f.mustLogin(t, name)
+
+	if cur, all := f.meBranch(t, s.token); cur != f.branchID || len(all) != 2 {
+		t.Fatalf("login must start in the home branch with both listed: %v %v", cur, all)
+	}
+	r := f.selectBranch(t, s.token, second, s.refresh)
+	if r.status != 200 {
+		t.Fatalf("select: %d %s", r.status, r.raw)
+	}
+	var out struct {
+		AccessToken string `json:"access_token"`
+	}
+	must(t, json.Unmarshal(r.env.Data, &out))
+	if cur, _ := f.meBranch(t, out.AccessToken); cur != second {
+		t.Fatalf("token must now work in the second branch, got %v", cur)
+	}
+	// The rotated refresh cookie remembers the branch.
+	var rotated *http.Cookie
+	for _, c := range r.cookies {
+		if c.Name == "refresh_token" {
+			rotated = c
+		}
+	}
+	if rotated == nil {
+		t.Fatal("select-branch must rotate the refresh cookie")
+	}
+	rr := f.do(t, "POST", "/auth/refresh", "", nil, rotated)
+	must(t, json.Unmarshal(rr.env.Data, &out))
+	if cur, _ := f.meBranch(t, out.AccessToken); cur != second {
+		t.Fatalf("refresh must keep the chosen branch, got %v", cur)
+	}
+}
+
+func TestSelectBranchForbidden(t *testing.T) {
+	f := newFixture(t)
+	other := newFixture(t)
+	foreign := other.addBranch(t, "Foreign")
+	unassigned := f.addBranch(t, "Unassigned")
+	name, _ := f.addUser(t, "cashier")
+	s := f.mustLogin(t, name)
+
+	for _, b := range []uuid.UUID{unassigned, foreign} {
+		if r := f.selectBranch(t, s.token, b, s.refresh); r.status != 403 || r.env.code() != "BRANCH_FORBIDDEN" {
+			t.Fatalf("branch %v: %d %s", b, r.status, r.raw)
+		}
+	}
+	if cur, _ := f.meBranch(t, s.token); cur != f.branchID {
+		t.Fatal("a refused switch must not change anything")
+	}
+	if r := f.do(t, "POST", "/auth/select-branch", s.token, map[string]string{"branch_id": "nope"}, s.refresh); r.status != 400 {
+		t.Fatalf("bad id: %d", r.status)
+	}
+}
+
+func TestRemovedBranchFallsBackHome(t *testing.T) {
+	f := newFixture(t)
+	second := f.addBranch(t, "Second")
+	name, cashier := f.addUser(t, "cashier")
+	f.assignBranch(t, cashier, second)
+	s := f.mustLogin(t, name)
+	r := f.selectBranch(t, s.token, second, s.refresh)
+	var out struct {
+		AccessToken string `json:"access_token"`
+	}
+	must(t, json.Unmarshal(r.env.Data, &out))
+	var rotated *http.Cookie
+	for _, c := range r.cookies {
+		if c.Name == "refresh_token" {
+			rotated = c
+		}
+	}
+
+	must(t, f.db.Exec(`DELETE FROM user_branches WHERE user_id = ?`, cashier).Error)
+	if r := f.do(t, "GET", "/auth/me", out.AccessToken, nil); r.status != 401 {
+		t.Fatalf("a token for a removed branch must be refused: %d %s", r.status, r.raw)
+	}
+	rr := f.do(t, "POST", "/auth/refresh", "", nil, rotated)
+	if rr.status != 200 {
+		t.Fatalf("refresh: %d %s", rr.status, rr.raw)
+	}
+	must(t, json.Unmarshal(rr.env.Data, &out))
+	if cur, _ := f.meBranch(t, out.AccessToken); cur != f.branchID {
+		t.Fatalf("refresh must fall back to the home branch, got %v", cur)
 	}
 }

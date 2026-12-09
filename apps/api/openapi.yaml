@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.18.0
+  version: 0.19.0
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
@@ -104,6 +104,37 @@ paths:
                 $ref: "#/components/schemas/SessionResponse"
         "401":
           $ref: "#/components/responses/Error"
+  /auth/select-branch:
+    post:
+      operationId: selectBranch
+      summary: Work in another branch you may enter
+      description: |
+        Rotates the refresh cookie (so the choice survives refreshes) and returns an access token for that branch.
+        Owner and admin may enter every branch; other users only the branches assigned to them.
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch_id]
+              properties:
+                branch_id: { type: string, format: uuid }
+      responses:
+        "200":
+          description: New access token for the branch. Sets a new `refresh_token` cookie.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403":
+          description: BRANCH_FORBIDDEN (not one of your branches) or PASSWORD_CHANGE_REQUIRED
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
   /auth/logout:
     post:
       operationId: logout
@@ -2794,6 +2825,12 @@ components:
         total: { type: integer, format: int64 }
         limit: { type: integer }
         offset: { type: integer }
+    BranchRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
     Role:
       type: object
       required: [id, code, name]
@@ -2812,12 +2849,17 @@ components:
               items: { type: string }
     Me:
       type: object
-      required: [id, username, display_name, role, permissions, must_change_password]
+      required: [id, username, display_name, role, permissions, must_change_password, branch, branches]
       properties:
         id: { type: string, format: uuid }
         username: { type: string }
         display_name: { type: string }
         role: { $ref: "#/components/schemas/Role" }
+        branch: { $ref: "#/components/schemas/BranchRef" }
+        branches:
+          type: array
+          description: Every branch the user may switch to (the restaurant's branches for owner and admin).
+          items: { $ref: "#/components/schemas/BranchRef" }
         must_change_password:
           type: boolean
           description: True after an admin reset. Every endpoint except /auth/me and /auth/change-password answers 403 PASSWORD_CHANGE_REQUIRED until the user changes the password.

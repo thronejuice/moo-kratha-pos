@@ -34,15 +34,28 @@ func NewTokenIssuer(secret string, ttl time.Duration) *TokenIssuer {
 // TTL returns the access token lifetime.
 func (t *TokenIssuer) TTL() time.Duration { return t.ttl }
 
-// Issue returns a signed access token for the user.
-func (t *TokenIssuer) Issue(userID uuid.UUID) (string, error) {
+// claims are the access token claims. Branch is the branch the session works in; it is re-checked against the
+// user's allowed branches on every request, so a token never grants a branch by itself.
+type claims struct {
+	jwt.RegisteredClaims
+	Branch string `json:"branch,omitempty"`
+}
+
+// Issue returns a signed access token for the user (home branch).
+func (t *TokenIssuer) Issue(userID uuid.UUID) (string, error) { return t.IssueFor(userID, uuid.Nil) }
+
+// IssueFor returns a signed access token for the user working in branchID (uuid.Nil = home branch).
+func (t *TokenIssuer) IssueFor(userID, branchID uuid.UUID) (string, error) {
 	now := t.now()
-	claims := jwt.RegisteredClaims{
+	claims := claims{RegisteredClaims: jwt.RegisteredClaims{
 		Issuer:    jwtIssuer,
 		Subject:   userID.String(),
 		ID:        uuid.NewString(),
 		IssuedAt:  jwt.NewNumericDate(now),
 		ExpiresAt: jwt.NewNumericDate(now.Add(t.ttl)),
+	}}
+	if branchID != uuid.Nil {
+		claims.Branch = branchID.String()
 	}
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(t.secret)
 	if err != nil {
@@ -53,7 +66,13 @@ func (t *TokenIssuer) Issue(userID uuid.UUID) (string, error) {
 
 // Parse validates the token (signature, algorithm, issuer, expiry) and returns the user id.
 func (t *TokenIssuer) Parse(raw string) (uuid.UUID, error) {
-	claims := &jwt.RegisteredClaims{}
+	id, _, err := t.ParseWithBranch(raw)
+	return id, err
+}
+
+// ParseWithBranch is Parse that also returns the branch claim (uuid.Nil when absent).
+func (t *TokenIssuer) ParseWithBranch(raw string) (uuid.UUID, uuid.UUID, error) {
+	claims := &claims{}
 	_, err := jwt.ParseWithClaims(raw, claims, func(*jwt.Token) (any, error) { return t.secret, nil },
 		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
 		jwt.WithIssuer(jwtIssuer),
@@ -61,13 +80,19 @@ func (t *TokenIssuer) Parse(raw string) (uuid.UUID, error) {
 		jwt.WithTimeFunc(t.now),
 	)
 	if err != nil {
-		return uuid.Nil, ErrInvalidToken
+		return uuid.Nil, uuid.Nil, ErrInvalidToken
 	}
 	id, err := uuid.Parse(claims.Subject)
 	if err != nil {
-		return uuid.Nil, ErrInvalidToken
+		return uuid.Nil, uuid.Nil, ErrInvalidToken
 	}
-	return id, nil
+	branch := uuid.Nil
+	if claims.Branch != "" {
+		if branch, err = uuid.Parse(claims.Branch); err != nil {
+			return uuid.Nil, uuid.Nil, ErrInvalidToken
+		}
+	}
+	return id, branch, nil
 }
 
 // NewRefreshToken returns a random opaque token (sent to the client) and its SHA-256 hash (stored).

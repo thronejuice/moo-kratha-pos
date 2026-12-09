@@ -95,3 +95,20 @@ func TestRefreshTokenHashing(t *testing.T) {
 		t.Fatal("tokens must be unique")
 	}
 }
+
+func TestBranchClaimRoundTrips(t *testing.T) {
+	iss := NewTokenIssuer(testSecret, time.Minute)
+	uid, branch := uuid.New(), uuid.New()
+	tok, err := iss.IssueFor(uid, branch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotUser, gotBranch, err := iss.ParseWithBranch(tok)
+	if err != nil || gotUser != uid || gotBranch != branch {
+		t.Fatalf("got %v %v err=%v", gotUser, gotBranch, err)
+	}
+	plain, _ := iss.Issue(uid)
+	if _, b, err := iss.ParseWithBranch(plain); err != nil || b != uuid.Nil {
+		t.Fatalf("no branch claim must parse as uuid.Nil: %v %v", b, err)
+	}
+}

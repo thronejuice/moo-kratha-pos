@@ -17,6 +17,8 @@ const user = {
   role: { id: "r1", code: "owner" as const, name: "Owner" },
   permissions: ["users.read"],
   must_change_password: false,
+  branch: { id: "b1", name: "สาขา 1" },
+  branches: [{ id: "b1", name: "สาขา 1" }],
 };
 
 const json = (status: number, body: unknown) =>

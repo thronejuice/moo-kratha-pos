@@ -28,9 +28,10 @@ const (
 
 // RefreshToken is the persisted state of one refresh token (only its hash is stored).
 type RefreshToken struct {
-	ID        uuid.UUID `gorm:"type:uuid;primaryKey"`
-	UserID    uuid.UUID `gorm:"type:uuid"`
-	FamilyID  uuid.UUID `gorm:"type:uuid"`
+	ID        uuid.UUID  `gorm:"type:uuid;primaryKey"`
+	UserID    uuid.UUID  `gorm:"type:uuid"`
+	FamilyID  uuid.UUID  `gorm:"type:uuid"`
+	BranchID  *uuid.UUID `gorm:"type:uuid"`
 	TokenHash []byte
 	ExpiresAt time.Time
 	RevokedAt *time.Time
@@ -146,7 +147,7 @@ func (s *Service) Login(ctx context.Context, username, password string, meta aud
 
 // issueSession creates an access token and a new refresh token in the given family.
 func (s *Service) issueSession(tx *gorm.DB, p *authz.Principal, family uuid.UUID, meta audit.Meta) (*Session, error) {
-	access, err := s.tokens.Issue(p.UserID)
+	access, err := s.tokens.IssueFor(p.UserID, p.BranchID)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +157,7 @@ func (s *Service) issueSession(tx *gorm.DB, p *authz.Principal, family uuid.UUID
 	}
 	expires := s.now().Add(s.refreshTTL)
 	rec := RefreshToken{
-		ID: id.New(), UserID: p.UserID, FamilyID: family, TokenHash: hash, ExpiresAt: expires,
+		ID: id.New(), UserID: p.UserID, FamilyID: family, BranchID: &p.BranchID, TokenHash: hash, ExpiresAt: expires,
 		UserAgent: nilIfEmpty(meta.UserAgent), IP: nilIfEmpty(meta.IP),
 	}
 	if err := tx.Create(&rec).Error; err != nil {
@@ -171,6 +172,18 @@ func (s *Service) issueSession(tx *gorm.DB, p *authz.Principal, family uuid.UUID
 // Refresh rotates a refresh token. Presenting an already-rotated token is treated as theft:
 // the whole token family is revoked. Clients must therefore send one refresh request at a time.
 func (s *Service) Refresh(ctx context.Context, rawToken string, meta audit.Meta) (*Session, error) {
+	return s.rotate(ctx, rawToken, uuid.Nil, uuid.Nil, meta)
+}
+
+// SelectBranch moves the signed-in user's session to another branch they may enter: it rotates the refresh token
+// (so the choice survives refreshes) and issues an access token for that branch.
+func (s *Service) SelectBranch(ctx context.Context, rawToken string, userID, branchID uuid.UUID, meta audit.Meta) (*Session, error) {
+	return s.rotate(ctx, rawToken, userID, branchID, meta)
+}
+
+// rotate is Refresh. With a non-nil switchTo it also changes the branch (and requires the token to belong to
+// userID); otherwise the branch stays what the token remembers, falling back to home if it is no longer allowed.
+func (s *Service) rotate(ctx context.Context, rawToken string, userID, switchTo uuid.UUID, meta audit.Meta) (*Session, error) {
 	if rawToken == "" {
 		return nil, errInvalidRefresh()
 	}
@@ -194,7 +207,21 @@ func (s *Service) Refresh(ctx context.Context, rawToken string, meta audit.Meta)
 		if !rec.ExpiresAt.After(s.now()) {
 			return errInvalidRefresh()
 		}
-		principal, err := users.NewStore(tx).LoadPrincipal(ctx, rec.UserID)
+		if switchTo != uuid.Nil && rec.UserID != userID {
+			return errInvalidRefresh()
+		}
+		want := switchTo
+		if want == uuid.Nil && rec.BranchID != nil {
+			want = *rec.BranchID
+		}
+		store := users.NewStore(tx)
+		principal, err := store.LoadPrincipalIn(ctx, rec.UserID, want)
+		if errors.Is(err, users.ErrBranchForbidden) {
+			if switchTo != uuid.Nil {
+				return httpx.NewError(fiber.StatusForbidden, "BRANCH_FORBIDDEN", "You cannot enter that branch")
+			}
+			principal, err = store.LoadPrincipal(ctx, rec.UserID) // access removed: back to the home branch
+		}
 		if errors.Is(err, users.ErrNotFound) {
 			return errInvalidRefresh() // deactivated or deleted
 		}
@@ -210,7 +237,13 @@ func (s *Service) Refresh(ctx context.Context, rawToken string, meta audit.Meta)
 			return err
 		}
 		session = sess
-		return nil
+		if switchTo == uuid.Nil {
+			return nil
+		}
+		return audit.Record(ctx, tx, audit.Entry{
+			RestaurantID: principal.RestaurantID, BranchID: &principal.BranchID, ActorUserID: &principal.UserID,
+			Action: "auth.select_branch", EntityType: "user", EntityID: principal.UserID.String(), Meta: meta,
+		})
 	})
 	if err != nil {
 		return nil, err

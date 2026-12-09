@@ -79,6 +79,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/select-branch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Work in another branch you may enter
+         * @description Rotates the refresh cookie (so the choice survives refreshes) and returns an access token for that branch.
+         *     Owner and admin may enter every branch; other users only the branches assigned to them.
+         */
+        post: operations["selectBranch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/logout": {
         parameters: {
             query?: never;
@@ -2356,6 +2377,11 @@ export interface components {
             limit: number;
             offset: number;
         };
+        BranchRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         Role: {
             /** Format: uuid */
             id: string;
@@ -2372,6 +2398,9 @@ export interface components {
             username: string;
             display_name: string;
             role: components["schemas"]["Role"];
+            branch: components["schemas"]["BranchRef"];
+            /** @description Every branch the user may switch to (the restaurant's branches for owner and admin). */
+            branches: components["schemas"]["BranchRef"][];
             /** @description True after an admin reset. Every endpoint except /auth/me and /auth/change-password answers 403 PASSWORD_CHANGE_REQUIRED until the user changes the password. */
             must_change_password: boolean;
             permissions: string[];
@@ -2695,6 +2724,44 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    selectBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    branch_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description New access token for the branch. Sets a new `refresh_token` cookie. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            /** @description BRANCH_FORBIDDEN (not one of your branches) or PASSWORD_CHANGE_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     logout: {
