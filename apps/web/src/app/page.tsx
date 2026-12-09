@@ -10,7 +10,9 @@ export default function Home() {
       <Card>
         <CardHeader>
           <CardTitle className="text-3xl">Moo Kratha POS</CardTitle>
-          <CardDescription>ระบบบริหารจัดการร้านหมูกะทะ (Phase 0: Foundation)</CardDescription>
+          <CardDescription>
+            ระบบหน้าร้านหมูกะทะ สำหรับพนักงาน: เปิดโต๊ะ รับออเดอร์ และเก็บเงินในที่เดียว
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <ApiStatus />

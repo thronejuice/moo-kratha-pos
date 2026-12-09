@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { ROLE_LABELS } from "@/lib/api-errors";
@@ -28,6 +28,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const { status, user, can, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     if (status === "anonymous") router.replace(`/login?next=${encodeURIComponent(pathname)}`);
@@ -47,13 +48,28 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         <Link href="/admin" className="font-semibold">
           Moo Kratha POS
         </Link>
-        <nav aria-label="เมนูหลัก" className="flex flex-1 gap-4 text-sm">
+        <Button
+          variant="outline"
+          size="sm"
+          className="ml-auto md:hidden"
+          aria-expanded={menuOpen}
+          aria-controls="admin-nav"
+          onClick={() => setMenuOpen((v) => !v)}
+        >
+          {menuOpen ? "ปิดเมนู" : "เมนู"}
+        </Button>
+        <nav
+          id="admin-nav"
+          aria-label="เมนูหลัก"
+          className={`${menuOpen ? "flex" : "hidden"} w-full flex-col gap-1 text-sm md:flex md:w-auto md:flex-1 md:flex-row md:flex-wrap md:gap-x-4 md:gap-y-1`}
+        >
           {NAV.filter((n) => can(n.permission)).map((n) => (
             <Link
               key={n.href}
               href={n.href}
               aria-current={pathname.startsWith(n.href) ? "page" : undefined}
-              className={pathname.startsWith(n.href) ? "font-medium" : "text-muted-foreground"}
+              onClick={() => setMenuOpen(false)}
+              className={`py-2 whitespace-nowrap md:py-0 ${pathname.startsWith(n.href) ? "font-medium" : "text-muted-foreground"}`}
             >
               {n.label}
             </Link>

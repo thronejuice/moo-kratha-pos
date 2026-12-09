@@ -5,7 +5,7 @@ import { CustomerPage } from "@/features/customer/customer-page";
 
 // A table's QR code leads here. Keep it out of search results.
 export const metadata: Metadata = {
-  title: "สั่งอาหาร · Moo Kratha POS",
+  title: "สั่งอาหาร",
   robots: { index: false, follow: false },
 };
 
