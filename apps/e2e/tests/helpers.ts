@@ -1,7 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { deflateSync, crc32 } from "node:zlib";
 
-import { expect, type Locator, type Page } from "@playwright/test";
+import {
+  type APIRequestContext,
+  expect,
+  type Locator,
+  type Page,
+  request as playwrightRequest,
+} from "@playwright/test";
 
 export const OWNER_USER = process.env.E2E_OWNER_USER ?? "e2eowner";
 
@@ -62,4 +68,60 @@ export function png(width: number, height: number): Buffer {
 /** The page-level error alert. Next.js adds its own role="alert" route announcer, which must be skipped. */
 export function pageAlert(page: Page): Locator {
   return page.locator('[role="alert"]:not(#__next-route-announcer__)');
+}
+
+type Json = Record<string, unknown>;
+
+/** Calls the API as the owner to prepare data. The browser flow under test then uses it like a real user. */
+export class OwnerApi {
+  private constructor(
+    private readonly ctx: APIRequestContext,
+    private readonly token: string,
+  ) {}
+
+  static async login(): Promise<OwnerApi> {
+    const ctx = await playwrightRequest.newContext({
+      baseURL: process.env.E2E_BASE_URL ?? "http://localhost:8088",
+    });
+    const res = await ctx.post("/api/v1/auth/login", {
+      data: { username: OWNER_USER, password: ownerPassword() },
+    });
+    expect(res.ok(), "owner API login").toBeTruthy();
+    const body = (await res.json()) as { data: { access_token: string } };
+    return new OwnerApi(ctx, body.data.access_token);
+  }
+
+  private async send(
+    method: "post" | "put" | "patch",
+    path: string,
+    data: Json,
+  ): Promise<Json> {
+    const res = await this.ctx[method](`/api/v1${path}`, {
+      data,
+      headers: { Authorization: `Bearer ${this.token}` },
+    });
+    expect(
+      res.ok(),
+      `${method.toUpperCase()} ${path}: ${await res.text()}`,
+    ).toBeTruthy();
+    return ((await res.json()) as { data: Json }).data;
+  }
+
+  post = (path: string, data: Json) => this.send("post", path, data);
+  put = (path: string, data: Json) => this.send("put", path, data);
+  patch = (path: string, data: Json) => this.send("patch", path, data);
+
+  async roleId(code: string): Promise<string> {
+    const res = await this.ctx.get("/api/v1/admin/roles", {
+      headers: { Authorization: `Bearer ${this.token}` },
+    });
+    const roles = (
+      (await res.json()) as { data: { id: string; code: string }[] }
+    ).data;
+    const role = roles.find((r) => r.code === code);
+    expect(role, `role ${code}`).toBeTruthy();
+    return role!.id;
+  }
+
+  dispose = () => this.ctx.dispose();
 }
