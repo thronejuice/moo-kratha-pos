@@ -1,0 +1,39 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+
+import { useAuth } from "./auth-provider";
+
+/**
+ * Guard for the full-screen staff pages (/monitor, /kitchen). Children mount only for a signed-in reader, so no
+ * socket or request starts before that. The API enforces permissions; this only shapes the UI.
+ */
+export function StaffScreen({
+  path,
+  permission,
+  denied,
+  children,
+}: {
+  path: string;
+  permission: string;
+  denied: string;
+  children: React.ReactNode;
+}) {
+  const { status, can } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (status === "anonymous") router.replace(`/login?next=${encodeURIComponent(path)}`);
+  }, [status, path, router]);
+
+  if (status !== "authenticated") {
+    return (
+      <p role="status" className="text-muted-foreground p-8">
+        กำลังตรวจสอบสิทธิ์…
+      </p>
+    );
+  }
+  if (!can(permission)) return <p role="alert">{denied}</p>;
+  return <>{children}</>;
+}

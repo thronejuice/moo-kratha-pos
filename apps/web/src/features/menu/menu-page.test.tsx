@@ -16,7 +16,9 @@ vi.mock("@/lib/api-client", () => ({
 const get = vi.mocked(api.GET);
 
 const stamp = { created_at: "2026-12-06T00:00:00Z", updated_at: "2026-12-06T00:00:00Z" };
-const categories = [{ id: "c1", name: "เครื่องดื่ม", sort_order: 0, is_active: true, ...stamp }];
+const categories = [
+  { id: "c1", name: "เครื่องดื่ม", station: "", sort_order: 0, is_active: true, ...stamp },
+];
 const items = [
   {
     id: "i1",

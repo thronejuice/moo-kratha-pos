@@ -52,6 +52,7 @@ export function CategoryDialog({
   onDone,
 }: BaseProps & { category?: Category }) {
   const [name, setName] = useState(category?.name ?? "");
+  const [station, setStation] = useState(category?.station ?? "");
   const [sort, setSort] = useState(String(category?.sort_order ?? 0));
   const [active, setActive] = useState(category?.is_active ?? true);
   const [error, setError] = useState<string | null>(null);
@@ -66,9 +67,11 @@ export function CategoryDialog({
     const res = category
       ? await api.PATCH("/admin/menu-categories/{id}", {
           params: { path: { id: category.id } },
-          body: { name, sort_order: sortOrder, is_active: active },
+          body: { name, station, sort_order: sortOrder, is_active: active },
         })
-      : await api.POST("/admin/menu-categories", { body: { name, sort_order: sortOrder } });
+      : await api.POST("/admin/menu-categories", {
+          body: { name, station, sort_order: sortOrder },
+        });
     setBusy(false);
     if (res.error) return setError(errorMessage(res.error));
     onDone();
@@ -86,6 +89,15 @@ export function CategoryDialog({
           <div className="flex flex-col gap-2">
             <Label htmlFor="cat-name">ชื่อหมวดหมู่</Label>
             <Input id="cat-name" value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="cat-station">สถานีครัว (เว้นว่างได้ เช่น ครัว, บาร์)</Label>
+            <Input
+              id="cat-station"
+              maxLength={30}
+              value={station}
+              onChange={(e) => setStation(e.target.value)}
+            />
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="cat-sort">ลำดับการแสดง</Label>
