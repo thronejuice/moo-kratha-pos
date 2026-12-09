@@ -24,6 +24,7 @@ function session(over: { expiresInSec?: number; status?: string } = {}) {
     guest_total: 3,
     max_item_quantity: 3,
     cancel_window_seconds: 60,
+    calls: [] as { reason: string; acknowledged: boolean }[],
     timer: {
       session_id: "s1",
       status: over.status ?? "occupied",
@@ -239,6 +240,29 @@ describe("CustomerPage", () => {
       post.mockResolvedValue({ error: { error: { code: "QR_NOT_FOUND" } } } as never);
       await vi.advanceTimersByTimeAsync(5500);
       expect(await screen.findByRole("status")).toHaveTextContent("ขอบคุณที่ใช้บริการ");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("calls the staff once and shows that the call waits and then that it was seen", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<CustomerPage />);
+      const bill = await screen.findByRole("button", { name: "ขอเช็คบิล" });
+      post.mockImplementation(((path: string) => {
+        if (path !== "/customer/calls") return Promise.resolve({ data: { data: {} } });
+        sessionView = { ...sessionView, calls: [{ reason: "bill", acknowledged: false }] };
+        return Promise.resolve({ response: { status: 204 } });
+      }) as never);
+      await userEvent.click(bill);
+      expect(post).toHaveBeenCalledWith("/customer/calls", { body: { reason: "bill" } });
+      expect(await screen.findByRole("button", { name: "ขอบิลแล้ว รอพนักงาน…" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "เรียกพนักงาน" })).toBeEnabled();
+
+      sessionView = { ...sessionView, calls: [{ reason: "bill", acknowledged: true }] };
+      await vi.advanceTimersByTimeAsync(5500);
+      expect(await screen.findByRole("button", { name: "พนักงานรับทราบแล้ว" })).toBeDisabled();
     } finally {
       vi.useRealTimers();
     }

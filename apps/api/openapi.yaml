@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.16.0
+  version: 0.17.0
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
@@ -1568,6 +1568,71 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /customer/calls:
+    post:
+      operationId: callStaff
+      summary: Ask the staff to come, or for the bill
+      description: |
+        One call per reason waits at a time: asking again while it waits changes nothing. Allowed while the table is
+        open or being billed. Staff hear it on /monitor and see it on the table board.
+      tags: [customer]
+      security: [{ customerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, enum: [staff, bill] }
+      responses:
+        "204": { description: The staff were called (or the call was already waiting) }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /pos/staff-calls:
+    get:
+      operationId: listStaffCalls
+      summary: Calls waiting for an acknowledgement, oldest first (permission sessions.read)
+      description: Only calls of sessions that are still open.
+      tags: [pos]
+      responses:
+        "200":
+          description: Waiting calls
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, session_id, table_code, reason, created_at]
+                      properties:
+                        id: { type: string, format: uuid }
+                        session_id: { type: string, format: uuid }
+                        table_code: { type: string }
+                        reason: { type: string, enum: [staff, bill] }
+                        created_at: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /pos/staff-calls/{id}/acknowledge:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: acknowledgeStaffCall
+      summary: Say that someone is on the way (permission sessions.write)
+      description: Records who and when. Acknowledging twice is harmless. The guest sees "the staff know" for a minute.
+      tags: [pos]
+      responses:
+        "204": { description: Acknowledged }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /pos/ws-ticket:
     post:
       operationId: createStaffWsTicket
@@ -1633,7 +1698,7 @@ paths:
         Messages are JSON. The server sends `hello` first, then (when last_id is given) the notifications missed in
         the last 10 minutes, then live `signal` messages (topic table.changed | order.changed | config.changed,
         optionally with the session_id; the client refetches from the normal API) and `notification` messages
-        (kind session.warning | session.expired | order.created, with an increasing id to dedupe on).
+        (kind session.warning | session.expired | order.created | staff.call, with an increasing id to dedupe on).
         The client may send only {"type":"ack","last_id":N} and {"type":"ping"} (answered by {"type":"pong"}).
         The server pings every 30 s and drops a client silent for 90 s; 5 connections per user, 200 per branch.
       tags: [realtime]
@@ -1871,7 +1936,7 @@ components:
         topic: { type: string, enum: [table.changed, order.changed, config.changed] }
         session_id: { type: string, format: uuid }
         id: { type: integer, format: int64 }
-        kind: { type: string, enum: [session.warning, session.expired, order.created] }
+        kind: { type: string, enum: [session.warning, session.expired, order.created, staff.call] }
         payload: { type: object, additionalProperties: true }
         created_at: { type: string, format: date-time }
     NotificationListResponse:
@@ -2844,8 +2909,17 @@ components:
         token: { type: string, maxLength: 64 }
     CustomerSession:
       type: object
-      required: [table_code, package_name, guest_total, timer, max_item_quantity, cancel_window_seconds]
+      required: [table_code, package_name, guest_total, timer, max_item_quantity, cancel_window_seconds, calls]
       properties:
+        calls:
+          type: array
+          description: Calls still waiting, or acknowledged within the last minute (newest per reason)
+          items:
+            type: object
+            required: [reason, acknowledged]
+            properties:
+              reason: { type: string, enum: [staff, bill] }
+              acknowledged: { type: boolean }
         table_code: { type: string }
         package_name: { type: string }
         guest_total: { type: integer }

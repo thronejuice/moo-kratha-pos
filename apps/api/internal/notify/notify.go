@@ -18,6 +18,7 @@ const (
 	KindSessionWarning = "session.warning"
 	KindSessionExpired = "session.expired"
 	KindOrderCreated   = "order.created"
+	KindStaffCall      = "staff.call"
 )
 
 // Event is a stored notification.

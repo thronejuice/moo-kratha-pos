@@ -14,6 +14,7 @@ import (
 
 	"moo-kratha-pos/api/internal/audit"
 	"moo-kratha-pos/api/internal/authz"
+	"moo-kratha-pos/api/internal/calls"
 	"moo-kratha-pos/api/internal/httpx"
 	"moo-kratha-pos/api/internal/menu"
 	"moo-kratha-pos/api/internal/orders"
@@ -27,12 +28,13 @@ type Service struct {
 	db     *gorm.DB
 	signer *Signer
 	orders *orders.Service
+	calls  *calls.Service
 	now    func() time.Time
 }
 
 // NewService creates the customer service.
 func NewService(db *gorm.DB, signer *Signer, loc *time.Location) *Service {
-	return &Service{db: db, signer: signer, orders: orders.NewService(db, loc), now: func() time.Time { return time.Now().UTC() }}
+	return &Service{db: db, signer: signer, orders: orders.NewService(db, loc), calls: calls.NewService(db), now: func() time.Time { return time.Now().UTC() }}
 }
 
 func wrap(err error, what string) error {
@@ -63,12 +65,13 @@ type tableRow struct {
 
 // SessionView is what a guest may know about the session.
 type SessionView struct {
-	TableCode           string         `json:"table_code"`
-	PackageName         string         `json:"package_name"`
-	GuestTotal          int            `json:"guest_total"`
-	Timer               sessions.Timer `json:"timer"`
-	MaxItemQuantity     int            `json:"max_item_quantity"`
-	CancelWindowSeconds int            `json:"cancel_window_seconds"`
+	TableCode           string            `json:"table_code"`
+	PackageName         string            `json:"package_name"`
+	GuestTotal          int               `json:"guest_total"`
+	Timer               sessions.Timer    `json:"timer"`
+	MaxItemQuantity     int               `json:"max_item_quantity"`
+	CancelWindowSeconds int               `json:"cancel_window_seconds"`
+	Calls               []calls.GuestCall `json:"calls"`
 }
 
 // ResolveResult is returned when a QR code is scanned.
@@ -124,8 +127,12 @@ func (s *Service) view(ctx context.Context, ss *sessions.Session, code string) (
 	if err != nil {
 		return nil, err
 	}
+	gc, err := s.calls.ForGuest(ctx, ss.ID)
+	if err != nil {
+		return nil, err
+	}
 	return &SessionView{TableCode: code, PackageName: ss.PackageName, GuestTotal: int(total), Timer: sessions.NewTimer(ss, s.now()),
-		MaxItemQuantity: lim.MaxItemQuantity, CancelWindowSeconds: int(lim.CancelWindow / time.Second)}, nil
+		MaxItemQuantity: lim.MaxItemQuantity, CancelWindowSeconds: int(lim.CancelWindow / time.Second), Calls: gc}, nil
 }
 
 // Authenticate verifies a customer token and returns its session if it is still open.

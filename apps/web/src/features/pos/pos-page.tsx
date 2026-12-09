@@ -22,6 +22,7 @@ import {
   type TableStatus,
 } from "./pos-types";
 import { SessionDialog } from "./session-dialog";
+import { type StaffCall, StaffCalls } from "./staff-calls";
 
 const STATUS_FILTERS: TableStatus[] = ["available", "occupied", "warning", "expired", "cleaning"];
 
@@ -84,6 +85,7 @@ export function PosPage() {
   const { can } = useAuth();
   const canRead = can("sessions.read");
   const [board, setBoard] = useState<Dashboard | null>(null);
+  const [calls, setCalls] = useState<StaffCall[]>([]);
   const [fetchedAt, setFetchedAt] = useState(0);
   const [now, setNow] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -95,11 +97,15 @@ export function PosPage() {
   const alive = useRef(true);
 
   const load = useCallback(async () => {
-    const res = await api.GET("/pos/tables");
+    const [res, waiting] = await Promise.all([
+      api.GET("/pos/tables"),
+      api.GET("/pos/staff-calls").catch(() => null),
+    ]);
     if (!alive.current) return;
     if (res.error || !res.data) return setError(errorMessage(res.error));
     setError(null);
     setBoard(res.data.data);
+    if (waiting?.data) setCalls(waiting.data.data);
     setFetchedAt(Date.now());
     setNow(Date.now());
   }, []);
@@ -126,6 +132,12 @@ export function PosPage() {
         <AlertDescription>คุณไม่มีสิทธิ์ดูหน้าโต๊ะ</AlertDescription>
       </Alert>
     );
+  }
+
+  async function acknowledge(id: string) {
+    const res = await api.POST("/pos/staff-calls/{id}/acknowledge", { params: { path: { id } } });
+    if (res.error) setError(errorMessage(res.error));
+    void load();
   }
 
   async function markReady(t: TableCardData) {
@@ -193,6 +205,11 @@ export function PosPage() {
         ))}
       </div>
 
+      <StaffCalls
+        calls={calls}
+        canAcknowledge={can("sessions.write")}
+        onAcknowledge={(id) => void acknowledge(id)}
+      />
       {board && tables.length === 0 && <p className="text-muted-foreground">ไม่มีโต๊ะตามตัวกรองนี้</p>}
       {board && (
         <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4" aria-label="รายการโต๊ะ">

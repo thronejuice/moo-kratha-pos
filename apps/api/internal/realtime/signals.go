@@ -50,6 +50,9 @@ func sessionOf(c fiber.Ctx, db *gorm.DB, branchID uuid.UUID) *uuid.UUID {
 		err = db.WithContext(c.Context()).Raw(`
 			SELECT o.dining_session_id FROM order_items i JOIN orders o ON o.id = i.order_id
 			WHERE i.id = ? AND o.branch_id = ?`, id, branchID).Row().Scan(&sid)
+	case strings.Contains(path, "/staff-calls/"):
+		err = db.WithContext(c.Context()).Raw(
+			`SELECT dining_session_id FROM staff_calls WHERE id = ? AND branch_id = ?`, id, branchID).Row().Scan(&sid)
 	case strings.Contains(path, "/payments/"):
 		err = db.WithContext(c.Context()).Raw(
 			`SELECT dining_session_id FROM payments WHERE id = ? AND branch_id = ?`, id, branchID).Row().Scan(&sid)

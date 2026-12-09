@@ -13,6 +13,7 @@ import (
 
 	"moo-kratha-pos/api/internal/audit"
 	"moo-kratha-pos/api/internal/auth"
+	"moo-kratha-pos/api/internal/calls"
 	"moo-kratha-pos/api/internal/config"
 	"moo-kratha-pos/api/internal/customer"
 	"moo-kratha-pos/api/internal/floor"
@@ -90,6 +91,7 @@ func New(d Deps) (*fiber.App, error) {
 	pos := v1.Group("/pos", authH.Authenticate(), hub.SignalOnWrite(d.Gorm, false))
 	sessions.NewHandler(d.Gorm, loc).Register(pos)
 	orders.NewHandler(d.Gorm, loc).Register(pos)
+	calls.NewHandler(calls.NewService(d.Gorm)).Register(pos)
 	payments.NewHandler(d.Gorm, loc).Register(pos)
 	hub.RegisterStaffTicket(pos)
 	realtime.RegisterNotifications(pos, d.Gorm, loc)
@@ -117,6 +119,10 @@ func New(d Deps) (*fiber.App, error) {
 		} else if e != nil {
 			hub.Notify(*e)
 		}
+	})
+	customerH.OnCall(func(_ fiber.Ctx, ss *sessions.Session, e *notify.Event) {
+		hub.Signal(ss.BranchID, &ss.ID, realtime.TopicTable)
+		hub.Notify(*e)
 	})
 	customerH.WithTicket(func(c fiber.Ctx, ss *sessions.Session) error {
 		return hub.GuestTicket(c, &realtime.Identity{BranchID: ss.BranchID, SessionID: ss.ID})

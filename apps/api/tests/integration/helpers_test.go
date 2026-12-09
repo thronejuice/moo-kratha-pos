@@ -108,6 +108,7 @@ func newFixture(t *testing.T) *fixture {
 		for _, q := range []string{
 			`DELETE FROM audit_logs WHERE restaurant_id = ?`,
 			`DELETE FROM payments WHERE restaurant_id = ?`,
+			`DELETE FROM staff_calls WHERE restaurant_id = ?`,
 			`DELETE FROM session_discounts WHERE session_id IN (SELECT id FROM dining_sessions WHERE restaurant_id = ?)`,
 			`DELETE FROM push_subscriptions WHERE restaurant_id = ?`,
 			`DELETE FROM notification_events WHERE restaurant_id = ?`, // deliveries cascade
