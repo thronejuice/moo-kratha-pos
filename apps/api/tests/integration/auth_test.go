@@ -230,3 +230,36 @@ func TestChangePassword(t *testing.T) {
 		t.Fatalf("new password must work, got %d", r.status)
 	}
 }
+
+func TestFlaggedUserIsBlockedUntilPasswordChanged(t *testing.T) {
+	f := newFixture(t)
+	adminName, _ := f.addUser(t, "admin")
+	staffName, staffID := f.addUser(t, "staff")
+	admin := f.mustLogin(t, adminName)
+	temp := f.resetPassword(t, admin.token, staffID)
+	_, s := f.login(t, staffName, temp)
+
+	for _, path := range []string{"/pos/staff-calls", "/admin/users"} {
+		if r := f.do(t, "GET", path, s.token, nil); r.status != 403 || r.env.code() != "PASSWORD_CHANGE_REQUIRED" {
+			t.Fatalf("%s must be blocked: %d %s", path, r.status, r.raw)
+		}
+	}
+	if r := f.do(t, "GET", "/auth/me", s.token, nil); r.status != 200 {
+		t.Fatalf("me must work: %d", r.status)
+	}
+	if r := f.do(t, "POST", "/auth/change-password", s.token, map[string]string{"current_password": temp, "new_password": temp}); r.status != 400 {
+		t.Fatalf("same password must be rejected: %d %s", r.status, r.raw)
+	}
+	const next = "my-own-new-password"
+	if r := f.do(t, "POST", "/auth/change-password", s.token, map[string]string{"current_password": temp, "new_password": next}); r.status != 204 {
+		t.Fatalf("change: %d %s", r.status, r.raw)
+	}
+	_, s2 := f.login(t, staffName, next)
+	me := f.do(t, "GET", "/auth/me", s2.token, nil)
+	if !strings.Contains(string(me.env.Data), `"must_change_password":false`) {
+		t.Fatalf("flag must clear: %s", me.raw)
+	}
+	if r := f.do(t, "GET", "/pos/staff-calls", s2.token, nil); r.status != 200 {
+		t.Fatalf("unblocked: %d %s", r.status, r.raw)
+	}
+}

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.17.0
+  version: 0.18.0
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
@@ -242,22 +242,26 @@ paths:
       - { $ref: "#/components/parameters/Id" }
     post:
       operationId: resetUserPassword
-      summary: Set a new password for another user (permission users.write)
-      description: Unlocks the account and signs the user out everywhere. You cannot reset your own password here.
+      summary: Give another user a temporary password (permission users.write)
+      description: |
+        Generates a random temporary password, returned once. Unlocks the account, signs the user out everywhere
+        and makes them choose their own password at next sign-in. You cannot reset your own password here.
       tags: [users]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [password]
-              properties:
-                password: { type: string, minLength: 10, maxLength: 128 }
       responses:
-        "204":
+        "200":
           description: Password reset
-        "400": { $ref: "#/components/responses/ValidationError" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    required: [temporary_password]
+                    properties:
+                      temporary_password: { type: string }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -2808,12 +2812,15 @@ components:
               items: { type: string }
     Me:
       type: object
-      required: [id, username, display_name, role, permissions]
+      required: [id, username, display_name, role, permissions, must_change_password]
       properties:
         id: { type: string, format: uuid }
         username: { type: string }
         display_name: { type: string }
         role: { $ref: "#/components/schemas/Role" }
+        must_change_password:
+          type: boolean
+          description: True after an admin reset. Every endpoint except /auth/me and /auth/change-password answers 403 PASSWORD_CHANGE_REQUIRED until the user changes the password.
         permissions:
           type: array
           items: { type: string }

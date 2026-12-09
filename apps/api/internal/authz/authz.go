@@ -28,6 +28,8 @@ type Principal struct {
 	DisplayName  string
 	Role         Role
 	Permissions  []string
+	// MustChangePassword is true after an admin reset until the user sets their own password.
+	MustChangePassword bool
 }
 
 // Has reports whether the principal holds the permission.

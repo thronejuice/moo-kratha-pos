@@ -286,12 +286,15 @@ func (s *Service) ChangePassword(ctx context.Context, actor *authz.Principal, cu
 	if !ok {
 		return httpx.NewError(fiber.StatusUnauthorized, "INVALID_CREDENTIALS", "Current password is incorrect")
 	}
+	if same, _ := passwords.Verify(next, u.PasswordHash); same {
+		return httpx.NewError(fiber.StatusBadRequest, "WEAK_PASSWORD", "New password must differ from the current one")
+	}
 	hash, err := passwords.Hash(next)
 	if err != nil {
 		return err
 	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&users.User{}).Where("id = ?", u.ID).Update("password_hash", hash).Error; err != nil {
+		if err := tx.Model(&users.User{}).Where("id = ?", u.ID).Updates(map[string]any{"password_hash": hash, "must_change_password": false}).Error; err != nil {
 			return err
 		}
 		if err := tx.Exec(`UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL`, u.ID).Error; err != nil {

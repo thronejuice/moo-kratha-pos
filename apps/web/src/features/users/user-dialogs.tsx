@@ -226,53 +226,71 @@ export function ResetPasswordDialog({
   onOpenChange,
   onDone,
 }: BaseProps & { user: User }) {
-  const [password, setPassword] = useState("");
+  const [temporary, setTemporary] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  function close(next: boolean) {
+    if (!next) setTemporary(null); // the temporary password is shown once and dropped on close
+    setError(null);
+    onOpenChange(next);
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setBusy(true);
-    const { error: err } = await api.POST("/admin/users/{id}/reset-password", {
+    const { data, error: err } = await api.POST("/admin/users/{id}/reset-password", {
       params: { path: { id: user.id } },
-      body: { password },
     });
     setBusy(false);
-    if (err) return setError(errorMessage(err));
-    setPassword("");
+    if (!data) return setError(errorMessage(err));
+    setTemporary(data.data.temporary_password);
     onDone();
-    onOpenChange(false);
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={close}>
       <DialogContent>
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
           <DialogHeader>
             <DialogTitle>รีเซ็ตรหัสผ่าน {user.username}</DialogTitle>
-            <DialogDescription>ผู้ใช้จะถูกออกจากระบบทุกอุปกรณ์ และบัญชีที่ถูกล็อกจะปลดล็อก</DialogDescription>
+            <DialogDescription>
+              ระบบจะสร้างรหัสผ่านชั่วคราวให้ ผู้ใช้จะถูกออกจากระบบทุกอุปกรณ์ บัญชีที่ถูกล็อกจะปลดล็อก
+              และต้องตั้งรหัสผ่านใหม่เองเมื่อเข้าสู่ระบบ
+            </DialogDescription>
           </DialogHeader>
           {error && (
             <Alert variant="destructive" role="alert">
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="reset-password">รหัสผ่านใหม่ (อย่างน้อย 10 ตัวอักษร)</Label>
-            <Input
-              id="reset-password"
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </div>
+          {temporary && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="temporary-password">รหัสผ่านชั่วคราว (แสดงครั้งเดียว)</Label>
+              <div className="flex gap-2">
+                <Input id="temporary-password" readOnly value={temporary} className="font-mono" />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void navigator.clipboard?.writeText(temporary)}
+                >
+                  คัดลอก
+                </Button>
+              </div>
+              <p className="text-muted-foreground text-sm">ให้ผู้ใช้เปลี่ยนรหัสผ่านทันทีหลังเข้าสู่ระบบ</p>
+            </div>
+          )}
           <DialogFooter>
-            <Button type="submit" disabled={busy || !password}>
-              {busy ? "กำลังบันทึก…" : "ตั้งรหัสผ่านใหม่"}
-            </Button>
+            {temporary ? (
+              <Button type="button" onClick={() => close(false)}>
+                เสร็จสิ้น
+              </Button>
+            ) : (
+              <Button type="submit" disabled={busy}>
+                {busy ? "กำลังบันทึก…" : "สร้างรหัสผ่านชั่วคราว"}
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>

@@ -25,6 +25,8 @@ const NAV = [
   { href: "/admin/audit", label: "บันทึกการใช้งาน", permission: "audit.read" },
 ];
 
+const ACCOUNT_PATH = "/admin/account";
+
 /** Client-side guard and chrome for /admin/*. The API enforces permissions; this only shapes the UI. */
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const { status, user, can, logout } = useAuth();
@@ -32,9 +34,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
 
+  const mustChange = user?.must_change_password === true;
   useEffect(() => {
     if (status === "anonymous") router.replace(`/login?next=${encodeURIComponent(pathname)}`);
-  }, [status, pathname, router]);
+    if (mustChange && pathname !== ACCOUNT_PATH) router.replace(ACCOUNT_PATH);
+  }, [status, mustChange, pathname, router]);
 
   if (status === "unreachable") {
     return (
@@ -82,7 +86,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           aria-label="เมนูหลัก"
           className={`${menuOpen ? "flex" : "hidden"} w-full flex-col gap-1 text-sm md:flex md:w-auto md:flex-1 md:flex-row md:flex-wrap md:gap-x-4 md:gap-y-1`}
         >
-          {NAV.filter((n) => can(n.permission)).map((n) => (
+          {NAV.filter((n) => !mustChange && can(n.permission)).map((n) => (
             <Link
               key={n.href}
               href={n.href}
@@ -94,15 +98,23 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </Link>
           ))}
         </nav>
-        <span className="text-muted-foreground text-sm">
+        <Link
+          href={ACCOUNT_PATH}
+          className="text-muted-foreground text-sm underline-offset-4 hover:underline"
+        >
           {user.display_name} · {ROLE_LABELS[user.role.code] ?? user.role.name}
-        </span>
+        </Link>
         <Button variant="outline" size="sm" onClick={() => void logout()}>
           ออกจากระบบ
         </Button>
       </header>
       <main id="main" tabIndex={-1} className="flex-1 p-6 outline-none print:p-0">
-        {children}
+        {mustChange && (
+          <Alert role="alert" className="mx-auto mb-4 max-w-md">
+            <AlertDescription>ต้องเปลี่ยนรหัสผ่านก่อนใช้งานต่อ</AlertDescription>
+          </Alert>
+        )}
+        {mustChange && pathname !== ACCOUNT_PATH ? null : children}
       </main>
     </div>
   );

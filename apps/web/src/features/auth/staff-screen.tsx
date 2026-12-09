@@ -20,14 +20,16 @@ export function StaffScreen({
   denied: string;
   children: React.ReactNode;
 }) {
-  const { status, can } = useAuth();
+  const { status, user, can } = useAuth();
+  const mustChange = user?.must_change_password === true;
   const router = useRouter();
 
   useEffect(() => {
     if (status === "anonymous") router.replace(`/login?next=${encodeURIComponent(path)}`);
-  }, [status, path, router]);
+    if (mustChange) router.replace("/admin/account");
+  }, [status, mustChange, path, router]);
 
-  if (status !== "authenticated") {
+  if (status !== "authenticated" || mustChange) {
     return (
       <p role="status" className="text-muted-foreground p-8">
         กำลังตรวจสอบสิทธิ์…

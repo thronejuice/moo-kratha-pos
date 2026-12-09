@@ -39,6 +39,17 @@ describe("safeNext", () => {
 });
 
 describe("LoginForm", () => {
+  it("tells people who forgot the password to ask an admin", () => {
+    render(<LoginForm />);
+    expect(screen.getByText(/ลืมรหัสผ่าน\? ติดต่อผู้ดูแลระบบ/)).toBeInTheDocument();
+  });
+
+  it("confirms a password change", () => {
+    search = "changed=1";
+    render(<LoginForm />);
+    expect(screen.getByRole("status")).toHaveTextContent("เปลี่ยนรหัสผ่านแล้ว");
+  });
+
   it("submits trimmed username and password", async () => {
     login.mockResolvedValue({ ok: true });
     render(<LoginForm />);

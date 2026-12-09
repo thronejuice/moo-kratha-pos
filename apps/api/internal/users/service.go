@@ -2,8 +2,10 @@ package users
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
+	"math/big"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
@@ -222,17 +224,19 @@ func (s *Service) Update(ctx context.Context, actor *authz.Principal, userID uui
 	return s.get(ctx, actor.RestaurantID, userID)
 }
 
-// ResetPassword sets a new password for another user, unlocks them and signs them out everywhere.
-func (s *Service) ResetPassword(ctx context.Context, actor *authz.Principal, userID uuid.UUID, newPassword string, meta audit.Meta) error {
-	if err := passwords.Validate(newPassword); err != nil {
-		return errWeakPassword()
-	}
+// ResetPassword gives another user a random temporary password (returned once), unlocks them, signs them
+// out everywhere and makes them choose their own password at next sign-in.
+func (s *Service) ResetPassword(ctx context.Context, actor *authz.Principal, userID uuid.UUID, meta audit.Meta) (string, error) {
 	if userID == actor.UserID {
-		return errSelf()
+		return "", errSelf()
 	}
-	hash, err := passwords.Hash(newPassword)
+	temp, err := temporaryPassword()
 	if err != nil {
-		return err
+		return "", err
+	}
+	hash, err := passwords.Hash(temp)
+	if err != nil {
+		return "", err
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		cur, err := NewStore(tx).Get(ctx, actor.RestaurantID, userID)
@@ -243,7 +247,7 @@ func (s *Service) ResetPassword(ctx context.Context, actor *authz.Principal, use
 			return errForbiddenRole()
 		}
 		if err := tx.Model(&User{}).Where("id = ?", userID).Updates(map[string]any{
-			"password_hash": hash, "failed_login_attempts": 0, "locked_until": nil,
+			"password_hash": hash, "failed_login_attempts": 0, "locked_until": nil, "must_change_password": true,
 		}).Error; err != nil {
 			return err
 		}
@@ -255,7 +259,24 @@ func (s *Service) ResetPassword(ctx context.Context, actor *authz.Principal, use
 			Action: "user.reset_password", EntityType: "user", EntityID: userID.String(), Meta: meta,
 		})
 	})
-	return wrap(err, "reset password")
+	if err != nil {
+		return "", wrap(err, "reset password")
+	}
+	return temp, nil
+}
+
+// temporaryPassword returns 16 random characters without look-alikes (no 0/O, 1/l/I).
+func temporaryPassword() (string, error) {
+	const alphabet = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	out := make([]byte, 16)
+	for i := range out {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
+		if err != nil {
+			return "", fmt.Errorf("generate password: %w", err)
+		}
+		out[i] = alphabet[n.Int64()]
+	}
+	return string(out), nil
 }
 
 func revokeAllRefreshTokens(tx *gorm.DB, userID uuid.UUID) error {

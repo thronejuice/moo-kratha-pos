@@ -194,7 +194,7 @@ func (s *Store) LoadPrincipal(ctx context.Context, userID uuid.UUID) (*authz.Pri
 		UserID: row.ID, RestaurantID: row.RestaurantID, BranchID: row.BranchID,
 		Username: row.Username, DisplayName: row.DisplayName,
 		Role:        authz.Role{ID: row.RoleID, Code: row.RoleCode, Name: row.RoleName, Rank: row.RoleRank},
-		Permissions: perms,
+		Permissions: perms, MustChangePassword: row.MustChangePassword,
 	}, nil
 }
 

@@ -16,6 +16,7 @@ const user = {
   display_name: "Owner",
   role: { id: "r1", code: "owner" as const, name: "Owner" },
   permissions: ["users.read"],
+  must_change_password: false,
 };
 
 const json = (status: number, body: unknown) =>

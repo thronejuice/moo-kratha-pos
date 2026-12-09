@@ -21,7 +21,9 @@ export function safeNext(next: string | null): string {
 export function LoginForm() {
   const { status, login } = useAuth();
   const router = useRouter();
-  const next = safeNext(useSearchParams().get("next"));
+  const params = useSearchParams();
+  const next = safeNext(params.get("next"));
+  const changed = params.get("changed") === "1";
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +44,11 @@ export function LoginForm() {
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+      {changed && !error && (
+        <Alert role="status">
+          <AlertDescription>เปลี่ยนรหัสผ่านแล้ว กรุณาเข้าสู่ระบบใหม่</AlertDescription>
+        </Alert>
+      )}
       {error && (
         <Alert variant="destructive" role="alert">
           <AlertDescription>{error}</AlertDescription>
@@ -72,6 +79,7 @@ export function LoginForm() {
       <Button type="submit" disabled={submitting || !username || !password}>
         {submitting ? "กำลังเข้าสู่ระบบ…" : "เข้าสู่ระบบ"}
       </Button>
+      <p className="text-muted-foreground text-sm">ลืมรหัสผ่าน? ติดต่อผู้ดูแลระบบเพื่อรีเซ็ตรหัสผ่าน</p>
     </form>
   );
 }

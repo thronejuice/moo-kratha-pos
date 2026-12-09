@@ -46,8 +46,8 @@ func (h *Handler) Register(r fiber.Router) {
 	g.Post("/login", loginLimit, h.login)
 	g.Post("/refresh", h.refresh)
 	g.Post("/logout", h.logout)
-	g.Get("/me", h.Authenticate(), h.me)
-	g.Post("/change-password", h.Authenticate(), h.changePassword)
+	g.Get("/me", h.authenticate(true), h.me)
+	g.Post("/change-password", h.authenticate(true), h.changePassword)
 }
 
 // MeResponse describes the signed-in user.
@@ -57,6 +57,8 @@ type MeResponse struct {
 	DisplayName string         `json:"display_name"`
 	Role        users.RoleView `json:"role"`
 	Permissions []string       `json:"permissions"`
+	// MustChangePassword: an admin reset the password; only /auth/me and /auth/change-password work until it changes.
+	MustChangePassword bool `json:"must_change_password"`
 }
 
 func meFrom(p *authz.Principal) MeResponse {
@@ -67,7 +69,7 @@ func meFrom(p *authz.Principal) MeResponse {
 	return MeResponse{
 		ID: p.UserID, Username: p.Username, DisplayName: p.DisplayName,
 		Role:        users.RoleView{ID: p.Role.ID, Code: p.Role.Code, Name: p.Role.Name},
-		Permissions: perms,
+		Permissions: perms, MustChangePassword: p.MustChangePassword,
 	}
 }
 
@@ -156,7 +158,10 @@ func (h *Handler) changePassword(c fiber.Ctx) error {
 }
 
 // Authenticate returns middleware that requires a valid Bearer access token for an active user.
-func (h *Handler) Authenticate() fiber.Handler {
+func (h *Handler) Authenticate() fiber.Handler { return h.authenticate(false) }
+
+// authenticate is Authenticate; allowPending lets users who must change their password through.
+func (h *Handler) authenticate(allowPending bool) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		header := c.Get(fiber.HeaderAuthorization)
 		scheme, token, found := strings.Cut(header, " ")
@@ -174,6 +179,9 @@ func (h *Handler) Authenticate() fiber.Handler {
 		}
 		if err != nil {
 			return err
+		}
+		if p.MustChangePassword && !allowPending {
+			return httpx.Fail(c, fiber.StatusForbidden, "PASSWORD_CHANGE_REQUIRED", "You must change your password before continuing")
 		}
 		authz.Set(c, p)
 		return c.Next()
