@@ -190,6 +190,12 @@ export function OrderPanel({
               </li>
             ))}
           </ul>
+          {bill.discount > 0 && (
+            <p className="flex justify-between text-sm">
+              <span>ส่วนลด{bill.discount_info ? ` (${bill.discount_info.reason})` : ""}</span>
+              <span className="tabular-nums">-{baht(bill.discount)}</span>
+            </p>
+          )}
           {bill.service_charge > 0 && (
             <p className="flex justify-between text-sm">
               <span>ค่าบริการ {bill.service_charge_rate}%</span>

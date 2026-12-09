@@ -35,6 +35,7 @@ type Session struct {
 	ClosedAt       *time.Time       `json:"closed_at"`
 	Status         string           `json:"status"`
 	CancelReason   *string          `json:"cancel_reason"`
+	ReceiptNumber  *string          `json:"receipt_number"`
 	OpenedBy       *uuid.UUID       `gorm:"type:uuid" json:"opened_by"`
 	ClosedBy       *uuid.UUID       `gorm:"type:uuid" json:"closed_by"`
 	CreatedAt      time.Time        `json:"created_at"`

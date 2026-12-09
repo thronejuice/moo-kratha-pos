@@ -153,3 +153,50 @@ func TestFreePackageWithPaidExtras(t *testing.T) {
 	}
 	eq(t, "total", q.Total, "130")
 }
+
+func TestDiscountComesOffTheSubtotalBeforeServiceCharge(t *testing.T) {
+	g := []Guests{adult, half}
+	// subtotal 747.50; 10% off = 74.75; net 672.75; service 10% = 67.28 (67.275 rounds half up); total 740.03
+	q, err := CalculateWith(svc10, std, g, nil, &Discount{Kind: DiscountPercent, Value: d("10")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "subtotal", q.Subtotal, "747.50")
+	eq(t, "discount", q.Discount, "74.75")
+	eq(t, "service", q.ServiceCharge, "67.28")
+	eq(t, "total", q.Total, "740.03")
+
+	q, err = CalculateWith(svc10r, std, g, nil, &Discount{Kind: DiscountAmount, Value: d("47.50")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 700 + 70 = 770, already whole baht
+	eq(t, "amount total", q.Total, "770")
+	eq(t, "amount discount", q.Discount, "47.50")
+}
+
+func TestDiscountIsCappedAndValidated(t *testing.T) {
+	q, err := CalculateWith(plain, std, []Guests{adult}, nil, &Discount{Kind: DiscountAmount, Value: d("5000")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "capped discount", q.Discount, "598")
+	eq(t, "free bill", q.Total, "0")
+
+	for name, disc := range map[string]*Discount{
+		"zero":         {Kind: DiscountAmount, Value: d("0")},
+		"negative":     {Kind: DiscountAmount, Value: d("-1")},
+		"over 100 pct": {Kind: DiscountPercent, Value: d("101")},
+		"unknown kind": {Kind: "coupon", Value: d("5")},
+	} {
+		if _, err := CalculateWith(plain, std, []Guests{adult}, nil, disc); !errors.Is(err, ErrBadDiscount) {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+	// No discount behaves exactly like Calculate.
+	a, _ := Calculate(svc10, std, []Guests{adult}, nil)
+	b, _ := CalculateWith(svc10, std, []Guests{adult}, nil, nil)
+	if !a.Total.Equal(b.Total) || !b.Discount.IsZero() {
+		t.Errorf("nil discount differs: %v vs %v", a.Total, b.Total)
+	}
+}

@@ -5,7 +5,9 @@
 //   - Menu and package prices already include VAT. VAT is therefore reported, not added.
 //   - A guest pays the package price times their guest type's percentage (100 = adult, 50 = half, 0 = free).
 //   - Each line is rounded to 2 decimals (half up); the subtotal is the sum of the displayed lines.
-//   - The service charge is a percentage of the subtotal and is added on top. It also carries VAT, so the
+//   - An optional discount (fixed amount or percent of the subtotal, never more than the subtotal) comes off the
+//     subtotal before the service charge.
+//   - The service charge is a percentage of the subtotal (after discount) and is added on top. It also carries VAT, so the
 //     VAT portion is taken from subtotal + service charge.
 //   - Optional rounding (rounding_mode "baht") applies to the final total only, to the nearest whole baht.
 package pricing
@@ -64,10 +66,23 @@ type Line struct {
 	Amount      decimal.Decimal
 }
 
+// Discount kinds.
+const (
+	DiscountAmount  = "amount"
+	DiscountPercent = "percent"
+)
+
+// Discount is one reduction of the bill.
+type Discount struct {
+	Kind  string          // amount | percent
+	Value decimal.Decimal // baht, or percent 0-100
+}
+
 // Quote is the result of Calculate. All amounts are in baht.
 type Quote struct {
 	Lines              []Line
 	Subtotal           decimal.Decimal
+	Discount           decimal.Decimal // taken off the subtotal; zero when there is none
 	ServiceCharge      decimal.Decimal
 	RoundingAdjustment decimal.Decimal
 	Total              decimal.Decimal
@@ -82,6 +97,7 @@ var (
 	ErrBadRounding  = errors.New("unknown rounding mode")
 	ErrBadPercent   = errors.New("guest percentage must be between 0 and 100")
 	ErrNegativeCost = errors.New("prices must not be negative")
+	ErrBadDiscount  = errors.New("discount must be positive, and a percent discount at most 100")
 )
 
 func round2(d decimal.Decimal) decimal.Decimal { return d.Round(2) }
@@ -90,8 +106,13 @@ func validRate(d decimal.Decimal) bool {
 	return d.GreaterThanOrEqual(zero) && d.LessThanOrEqual(hundred)
 }
 
-// Calculate prices the package, guests and extras.
+// Calculate prices the package, guests and extras without a discount.
 func Calculate(s Settings, pkg Package, guests []Guests, extras []Extra) (*Quote, error) {
+	return CalculateWith(s, pkg, guests, extras, nil)
+}
+
+// CalculateWith prices the bill and applies an optional discount.
+func CalculateWith(s Settings, pkg Package, guests []Guests, extras []Extra, disc *Discount) (*Quote, error) {
 	if !validRate(s.VATRate) || !validRate(s.ServiceChargeRate) {
 		return nil, ErrBadRate
 	}
@@ -142,8 +163,27 @@ func Calculate(s Settings, pkg Package, guests []Guests, extras []Extra) (*Quote
 	for _, l := range q.Lines {
 		q.Subtotal = q.Subtotal.Add(l.Amount)
 	}
-	q.ServiceCharge = round2(q.Subtotal.Mul(s.ServiceChargeRate).Div(hundred))
-	beforeRounding := q.Subtotal.Add(q.ServiceCharge)
+	q.Discount = zero
+	if disc != nil {
+		switch {
+		case !disc.Value.IsPositive():
+			return nil, ErrBadDiscount
+		case disc.Kind == DiscountPercent && disc.Value.GreaterThan(hundred):
+			return nil, ErrBadDiscount
+		case disc.Kind == DiscountPercent:
+			q.Discount = round2(q.Subtotal.Mul(disc.Value).Div(hundred))
+		case disc.Kind == DiscountAmount:
+			q.Discount = round2(disc.Value)
+		default:
+			return nil, ErrBadDiscount
+		}
+		if q.Discount.GreaterThan(q.Subtotal) {
+			q.Discount = q.Subtotal
+		}
+	}
+	net := q.Subtotal.Sub(q.Discount)
+	q.ServiceCharge = round2(net.Mul(s.ServiceChargeRate).Div(hundred))
+	beforeRounding := net.Add(q.ServiceCharge)
 	q.VATIncluded = round2(beforeRounding.Mul(s.VATRate).Div(hundred.Add(s.VATRate)))
 
 	q.Total = beforeRounding

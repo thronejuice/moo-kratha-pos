@@ -55,6 +55,17 @@ const MESSAGES: Record<string, string> = {
   ITEM_NOT_IN_PACKAGE: "เมนูนี้ไม่อยู่ในแพ็กเกจของโต๊ะนี้",
   INVALID_TRANSITION: "เปลี่ยนสถานะรายการนี้ตามลำดับไม่ได้",
   ITEM_ALREADY_CANCELLED: "รายการนี้ถูกยกเลิกไปแล้ว",
+  SESSION_HAS_PAYMENTS: "มีการชำระเงินแล้ว ต้องยกเลิกการชำระก่อนจึงจะแก้ไขได้",
+  SESSION_NOT_PENDING_PAYMENT: "ต้องกดเรียกเก็บเงินก่อนจึงจะรับชำระได้",
+  ALREADY_PAID: "ชำระครบแล้ว",
+  PARTIAL_PAYMENT_NOT_SUPPORTED: "ต้องชำระเต็มจำนวนในครั้งเดียว",
+  INSUFFICIENT_CASH: "เงินที่รับมาน้อยกว่ายอดที่ต้องชำระ",
+  DISCOUNT_TOO_LARGE: "ส่วนลดมากกว่ายอดบิล",
+  DISCOUNT_NOT_FOUND: "บิลนี้ไม่มีส่วนลด",
+  PAYMENT_NOT_FOUND: "ไม่พบรายการชำระเงิน",
+  PAYMENT_ALREADY_VOIDED: "รายการชำระนี้ถูกยกเลิกไปแล้ว",
+  BALANCE_DUE: "ยังชำระไม่ครบ ปิดโต๊ะไม่ได้",
+  SESSION_NOT_CLOSED: "ใบเสร็จจะออกได้หลังปิดโต๊ะแล้ว",
   VALIDATION_ERROR: "ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง",
 };
 

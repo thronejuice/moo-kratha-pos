@@ -40,7 +40,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="flex flex-wrap items-center gap-4 border-b px-6 py-3">
+      <header className="flex flex-wrap items-center gap-4 border-b px-6 py-3 print:hidden">
         <Link href="/admin" className="font-semibold">
           Moo Kratha POS
         </Link>
@@ -63,7 +63,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           ออกจากระบบ
         </Button>
       </header>
-      <main className="flex-1 p-6">{children}</main>
+      <main className="flex-1 p-6 print:p-0">{children}</main>
     </div>
   );
 }

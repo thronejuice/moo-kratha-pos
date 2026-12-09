@@ -92,6 +92,17 @@ func entry(p *authz.Principal, action, entity string, entityID uuid.UUID, before
 	}
 }
 
+// hasPayments reports whether the session has a payment that is not voided.
+func hasPayments(tx *gorm.DB, sid uuid.UUID) (bool, error) {
+	var n int64
+	err := tx.Table("payments").Where("dining_session_id = ? AND status = 'paid'", sid).Count(&n).Error
+	return n > 0, err
+}
+
+func errHasPayments() error {
+	return httpx.NewError(fiber.StatusConflict, "SESSION_HAS_PAYMENTS", "Void the payment before changing this session")
+}
+
 func open(s *Session) bool { return s.Status == StatusActive || s.Status == StatusPaymentPending }
 
 // table loads (and optionally row-locks) a table of the actor's branch.
@@ -370,6 +381,11 @@ func (s *Service) SetGuests(ctx context.Context, p *authz.Principal, sid uuid.UU
 		if !open(ss) {
 			return errNotOpen()
 		}
+		if paid, err := hasPayments(tx, sid); err != nil {
+			return fmt.Errorf("check payments: %w", err)
+		} else if paid {
+			return errHasPayments()
+		}
 		before := *ss
 		existing := map[uuid.UUID]Guest{}
 		for _, g := range ss.Guests {
@@ -519,6 +535,11 @@ func (s *Service) Cancel(ctx context.Context, p *authz.Principal, sid uuid.UUID,
 		}
 		if !open(ss) {
 			return errNotOpen()
+		}
+		if paid, err := hasPayments(tx, sid); err != nil {
+			return fmt.Errorf("check payments: %w", err)
+		} else if paid {
+			return errHasPayments()
 		}
 		var live int64
 		err = tx.Table("order_items").Joins("JOIN orders o ON o.id = order_items.order_id").
