@@ -52,6 +52,13 @@ docker compose run --rm --entrypoint /usr/local/bin/seed-admin api -username own
 # หรือเมื่อรันบนเครื่อง:  cd apps/api && go run ./cmd/seed-admin -username owner -display-name "เจ้าของร้าน"
 ```
 
+## ตั้งค่าร้าน โต๊ะ และโซน
+
+- `/admin/settings`: ชื่อร้าน, VAT (%), ค่าบริการ (%), การปัดเศษยอดสุทธิ (`none`/`baht`), ข้อมูลสาขา — ราคาในระบบรวม VAT แล้ว
+- `/admin/tables`: โซน และโต๊ะ (รหัสโต๊ะไม่ซ้ำภายในสาขา ไม่สนตัวพิมพ์เล็กใหญ่) แสดงแบบ Grid แยกตามโซน
+- สิทธิ์: owner/admin ทำได้ทุกอย่าง, manager ดูตั้งค่า + จัดการโต๊ะ, cashier/staff ดูโต๊ะ, kitchen ไม่มีสิทธิ์
+- โซนที่ยังมีโต๊ะลบไม่ได้; โต๊ะที่ถูกอ้างอิงภายหลัง (ออเดอร์) จะลบไม่ได้และต้องปิดใช้งานแทน
+
 ## พัฒนาบนเครื่อง (ประหยัด RAM: รันแค่ Postgres ใน Docker)
 
 ```bash

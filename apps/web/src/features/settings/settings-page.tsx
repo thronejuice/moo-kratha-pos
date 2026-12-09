@@ -1,0 +1,239 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useAuth } from "@/features/auth/auth-provider";
+import { NativeSelect } from "@/features/users/native-select";
+import { api } from "@/lib/api-client";
+import { errorMessage } from "@/lib/api-errors";
+import type { components } from "@/lib/api/schema";
+
+type Settings = components["schemas"]["Settings"];
+
+function Notice({ error, saved }: { error: string | null; saved: boolean }) {
+  if (error)
+    return (
+      <Alert variant="destructive" role="alert">
+        <AlertDescription>{error}</AlertDescription>
+      </Alert>
+    );
+  if (saved) return <p role="status">บันทึกแล้ว</p>;
+  return null;
+}
+
+function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      {children}
+    </div>
+  );
+}
+
+function RestaurantForm({
+  value,
+  canWrite,
+  onSaved,
+}: {
+  value: Settings["restaurant"];
+  canWrite: boolean;
+  onSaved: (s: Settings) => void;
+}) {
+  const [name, setName] = useState(value.name);
+  const [vat, setVat] = useState(String(value.vat_rate));
+  const [service, setService] = useState(String(value.service_charge_rate));
+  const [rounding, setRounding] = useState<string>(value.rounding_mode);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSaved(false);
+    const vatRate = Number(vat);
+    const serviceRate = Number(service);
+    if (
+      vat.trim() === "" ||
+      service.trim() === "" ||
+      Number.isNaN(vatRate) ||
+      Number.isNaN(serviceRate)
+    ) {
+      return setError("กรุณากรอกอัตราเป็นตัวเลข");
+    }
+    setBusy(true);
+    const { data, error: err } = await api.PATCH("/admin/settings/restaurant", {
+      body: {
+        name,
+        vat_rate: vatRate,
+        service_charge_rate: serviceRate,
+        rounding_mode: rounding as "none" | "baht",
+      },
+    });
+    setBusy(false);
+    if (err || !data) return setError(errorMessage(err));
+    setSaved(true);
+    onSaved(data.data);
+  }
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-4" noValidate aria-label="ตั้งค่าร้าน">
+      <h2 className="text-lg font-medium">ร้านอาหาร</h2>
+      <Notice error={error} saved={saved} />
+      <Field id="r-name" label="ชื่อร้าน">
+        <Input
+          id="r-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          disabled={!canWrite}
+        />
+      </Field>
+      <Field id="r-vat" label="VAT (%) — ราคาในเมนูรวม VAT แล้ว">
+        <Input
+          id="r-vat"
+          inputMode="decimal"
+          value={vat}
+          onChange={(e) => setVat(e.target.value)}
+          disabled={!canWrite}
+        />
+      </Field>
+      <Field id="r-service" label="ค่าบริการ (%)">
+        <Input
+          id="r-service"
+          inputMode="decimal"
+          value={service}
+          onChange={(e) => setService(e.target.value)}
+          disabled={!canWrite}
+        />
+      </Field>
+      <Field id="r-rounding" label="การปัดเศษยอดสุทธิ">
+        <NativeSelect
+          id="r-rounding"
+          value={rounding}
+          onChange={(e) => setRounding(e.target.value)}
+          disabled={!canWrite}
+        >
+          <option value="none">ไม่ปัด</option>
+          <option value="baht">ปัดเป็นบาท</option>
+        </NativeSelect>
+      </Field>
+      {canWrite && (
+        <Button type="submit" disabled={busy} className="self-start">
+          {busy ? "กำลังบันทึก…" : "บันทึก"}
+        </Button>
+      )}
+    </form>
+  );
+}
+
+function BranchForm({
+  value,
+  canWrite,
+  onSaved,
+}: {
+  value: Settings["branch"];
+  canWrite: boolean;
+  onSaved: (s: Settings) => void;
+}) {
+  const [name, setName] = useState(value.name);
+  const [address, setAddress] = useState(value.address);
+  const [phone, setPhone] = useState(value.phone);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSaved(false);
+    setBusy(true);
+    const { data, error: err } = await api.PATCH("/admin/settings/branch", {
+      body: { name, address, phone },
+    });
+    setBusy(false);
+    if (err || !data) return setError(errorMessage(err));
+    setSaved(true);
+    onSaved(data.data);
+  }
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-4" noValidate aria-label="ข้อมูลสาขา">
+      <h2 className="text-lg font-medium">สาขา</h2>
+      <Notice error={error} saved={saved} />
+      <Field id="b-name" label="ชื่อสาขา">
+        <Input
+          id="b-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          disabled={!canWrite}
+        />
+      </Field>
+      <Field id="b-address" label="ที่อยู่">
+        <Input
+          id="b-address"
+          value={address}
+          onChange={(e) => setAddress(e.target.value)}
+          disabled={!canWrite}
+        />
+      </Field>
+      <Field id="b-phone" label="เบอร์โทร">
+        <Input
+          id="b-phone"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          disabled={!canWrite}
+        />
+      </Field>
+      {canWrite && (
+        <Button type="submit" disabled={busy} className="self-start">
+          {busy ? "กำลังบันทึก…" : "บันทึก"}
+        </Button>
+      )}
+    </form>
+  );
+}
+
+export function SettingsPage() {
+  const { can } = useAuth();
+  const canRead = can("settings.read");
+  const canWrite = can("settings.write");
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!canRead) return;
+    void api.GET("/admin/settings").then(({ data, error: err }) => {
+      if (err || !data) return setError(errorMessage(err));
+      setSettings(data.data);
+    });
+  }, [canRead]);
+
+  if (!canRead) {
+    return (
+      <Alert role="alert">
+        <AlertDescription>คุณไม่มีสิทธิ์ดูการตั้งค่าร้าน</AlertDescription>
+      </Alert>
+    );
+  }
+
+  return (
+    <div className="mx-auto flex max-w-xl flex-col gap-8">
+      <h1 className="text-2xl font-semibold">ตั้งค่าร้าน</h1>
+      {error && (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      {settings && (
+        <>
+          <RestaurantForm value={settings.restaurant} canWrite={canWrite} onSaved={setSettings} />
+          <BranchForm value={settings.branch} canWrite={canWrite} onSaved={setSettings} />
+        </>
+      )}
+    </div>
+  );
+}

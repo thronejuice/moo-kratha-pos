@@ -13,8 +13,10 @@ import (
 	"moo-kratha-pos/api/internal/audit"
 	"moo-kratha-pos/api/internal/auth"
 	"moo-kratha-pos/api/internal/config"
+	"moo-kratha-pos/api/internal/floor"
 	"moo-kratha-pos/api/internal/health"
 	"moo-kratha-pos/api/internal/httpx"
+	"moo-kratha-pos/api/internal/settings"
 	"moo-kratha-pos/api/internal/users"
 )
 
@@ -55,6 +57,8 @@ func New(d Deps) *fiber.App {
 	admin := v1.Group("/admin", authH.Authenticate())
 	users.NewHandler(d.Gorm).Register(admin)
 	audit.NewHandler(d.Gorm).Register(admin)
+	settings.NewHandler(d.Gorm).Register(admin)
+	floor.NewHandler(d.Gorm).Register(admin)
 
 	return app
 }
