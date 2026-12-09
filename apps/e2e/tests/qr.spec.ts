@@ -279,6 +279,20 @@ test("while the bill is being paid the guest can look but not order", async () =
   ).toBeVisible();
 });
 
+test("reloading the page while the bill is being paid still shows the menu and orders", async () => {
+  // The QR was replaced earlier, so reload by scanning the current code.
+  await guest.goto(guestUrl(ids.token));
+  await guest.getByRole("tab", { name: "เมนู" }).click();
+  await expect(guest.getByText("โต๊ะกำลังเช็คบิล สั่งอาหารเพิ่มไม่ได้")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(guest.getByText("ตอนนี้สั่งอาหารไม่ได้ กรุณาแจ้งพนักงาน")).toHaveCount(0);
+  await guest.getByRole("tab", { name: "ออเดอร์" }).click();
+  await expect(
+    guest.getByRole("listitem", { name: /^ออเดอร์ O-/ }).first(),
+  ).toBeVisible();
+});
+
 test("once the table is paid and closed the guest's page says so", async () => {
   await api.post(`/pos/sessions/${ids.sessionId}/payments`, {
     method: "cash",
