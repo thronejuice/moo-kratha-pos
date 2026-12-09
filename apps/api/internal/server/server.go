@@ -16,6 +16,8 @@ import (
 	"moo-kratha-pos/api/internal/floor"
 	"moo-kratha-pos/api/internal/health"
 	"moo-kratha-pos/api/internal/httpx"
+	"moo-kratha-pos/api/internal/imaging"
+	"moo-kratha-pos/api/internal/menu"
 	"moo-kratha-pos/api/internal/settings"
 	"moo-kratha-pos/api/internal/users"
 )
@@ -29,7 +31,7 @@ type Deps struct {
 }
 
 // New builds the Fiber app with all routes under /api/v1.
-func New(d Deps) *fiber.App {
+func New(d Deps) (*fiber.App, error) {
 	app := fiber.New(fiber.Config{
 		AppName:      "moo-kratha-pos-api",
 		ErrorHandler: httpx.ErrorHandler,
@@ -60,7 +62,15 @@ func New(d Deps) *fiber.App {
 	settings.NewHandler(d.Gorm).Register(admin)
 	floor.NewHandler(d.Gorm).Register(admin)
 
-	return app
+	images, err := imaging.NewStore(d.Config.UploadDir)
+	if err != nil {
+		return nil, err
+	}
+	menuH := menu.NewHandler(d.Gorm, images)
+	menuH.RegisterAdmin(admin)
+	menuH.RegisterPublic(v1)
+
+	return app, nil
 }
 
 func requestLogger(log *slog.Logger) fiber.Handler {

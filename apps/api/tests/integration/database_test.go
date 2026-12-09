@@ -17,6 +17,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 
+	"moo-kratha-pos/api/internal/config"
 	"moo-kratha-pos/api/internal/database"
 	"moo-kratha-pos/api/internal/server"
 	"moo-kratha-pos/api/migrations"
@@ -61,7 +62,13 @@ func TestReadyWithRealDatabase(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 
-	app := server.New(server.Deps{Pinger: db, Gorm: db.Gorm, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	app, err := server.New(server.Deps{
+		Pinger: db, Gorm: db.Gorm, Config: config.Config{UploadDir: t.TempDir()},
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	resp, err := app.Test(httptest.NewRequest("GET", "/api/v1/ready", nil))
 	if err != nil {
 		t.Fatal(err)

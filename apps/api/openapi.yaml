@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Moo Kratha POS API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     Contract-first API specification (PLAN.md section 11).
     Update this file in the same PR as any endpoint change, then run `pnpm --filter web gen:api`.
@@ -17,6 +17,7 @@ tags:
   - name: audit
   - name: settings
   - name: floor
+  - name: menu
 security:
   - bearerAuth: []
 paths:
@@ -514,6 +515,226 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /admin/menu-categories:
+    get:
+      operationId: listMenuCategories
+      summary: List menu categories (permission menu.read)
+      tags: [menu]
+      responses:
+        "200":
+          description: Categories in display order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MenuCategoryListResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createMenuCategory
+      summary: Create a category (permission menu.write)
+      tags: [menu]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateMenuCategoryRequest" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MenuCategoryResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /admin/menu-categories/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+    patch:
+      operationId: updateMenuCategory
+      summary: Rename, reorder, activate or deactivate a category (permission menu.write)
+      tags: [menu]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateMenuCategoryRequest" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MenuCategoryResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteMenuCategory
+      summary: Delete an empty category (permission menu.write)
+      description: Fails with CATEGORY_NOT_EMPTY while the category still has items.
+      tags: [menu]
+      responses:
+        "204": { description: Deleted }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /admin/menu-items:
+    get:
+      operationId: listMenuItems
+      summary: List menu items (permission menu.read)
+      tags: [menu]
+      parameters:
+        - { name: category_id, in: query, schema: { type: string, format: uuid } }
+        - { name: pricing_type, in: query, schema: { type: string, enum: [included, extra] } }
+        - { name: active, in: query, schema: { type: boolean } }
+        - { name: q, in: query, description: Case-insensitive match on the item name, schema: { type: string } }
+      responses:
+        "200":
+          description: Items ordered by category then item order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MenuItemListResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createMenuItem
+      summary: Create a menu item (permission menu.write)
+      description: |
+        `included` items are covered by the buffet package and must have price 0 (the default).
+        `extra` items are charged on top; prices include VAT and have at most 2 decimals.
+      tags: [menu]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateMenuItemRequest" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MenuItemResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /admin/menu-items/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+    get:
+      operationId: getMenuItem
+      summary: Get one menu item (permission menu.read)
+      tags: [menu]
+      responses:
+        "200":
+          description: The item
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MenuItemResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updateMenuItem
+      summary: Change a menu item (permission menu.write)
+      description: Switching to `included` resets the price to 0 unless a price is also sent (which is then rejected if non-zero).
+      tags: [menu]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateMenuItemRequest" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MenuItemResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteMenuItem
+      summary: Delete a menu item and its image (permission menu.write)
+      description: Hard delete. An item referenced by later phases (orders) fails with ITEM_IN_USE; deactivate it instead.
+      tags: [menu]
+      responses:
+        "204": { description: Deleted }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /admin/menu-items/{id}/image:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+    put:
+      operationId: setMenuItemImage
+      summary: Upload or replace the item image (permission menu.write)
+      description: |
+        Multipart field `image`. JPEG, PNG or WebP up to 2 MB; the type is checked from the file content.
+        The image is re-encoded as JPEG and scaled down to at most 800 px wide.
+      tags: [menu]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image: { type: string, format: binary }
+      responses:
+        "200":
+          description: Item with its new image_url
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MenuItemResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: removeMenuItemImage
+      summary: Remove the item image (permission menu.write)
+      tags: [menu]
+      responses:
+        "200":
+          description: Item without an image
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MenuItemResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /media/menu/{name}:
+    get:
+      operationId: getMenuImage
+      summary: Public menu image (no authentication)
+      description: File names are random UUIDs returned in `image_url`; the response is immutable and cacheable.
+      tags: [menu]
+      security: []
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: JPEG image
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/Error" }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -536,16 +757,101 @@ components:
       schema: { type: integer, minimum: 0, default: 0 }
   responses:
     Error:
-      description: Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE.
+      description: Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
     ValidationError:
-      description: Invalid request (INVALID_JSON, VALIDATION_ERROR, WEAK_PASSWORD, INVALID_ROLE, INVALID_ZONE)
+      description: Invalid request (INVALID_JSON, VALIDATION_ERROR, WEAK_PASSWORD, INVALID_ROLE, INVALID_ZONE, INVALID_CATEGORY)
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
   schemas:
+    MenuCategory:
+      type: object
+      required: [id, name, sort_order, is_active, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, maxLength: 100 }
+        sort_order: { type: integer }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    MenuCategoryResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/MenuCategory" }
+    MenuCategoryListResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { type: array, items: { $ref: "#/components/schemas/MenuCategory" } }
+    CreateMenuCategoryRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        sort_order: { type: integer, minimum: 0, maximum: 100000, default: 0 }
+    UpdateMenuCategoryRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        sort_order: { type: integer, minimum: 0, maximum: 100000 }
+        is_active: { type: boolean }
+    MenuItem:
+      type: object
+      required: [id, category_id, name, description, pricing_type, price, image_url, sort_order, is_active, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        category_id: { type: string, format: uuid }
+        name: { type: string, maxLength: 150 }
+        description: { type: string, maxLength: 1000 }
+        pricing_type: { type: string, enum: [included, extra] }
+        price: { type: number, minimum: 0, maximum: 1000000, description: VAT-inclusive; always 0 for included items }
+        image_url: { type: [string, "null"], description: Public path of the image, or null }
+        sort_order: { type: integer }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    MenuItemResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: "#/components/schemas/MenuItem" }
+    MenuItemListResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { type: array, items: { $ref: "#/components/schemas/MenuItem" } }
+    CreateMenuItemRequest:
+      type: object
+      additionalProperties: false
+      required: [category_id, name]
+      properties:
+        category_id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 150 }
+        description: { type: string, maxLength: 1000 }
+        pricing_type: { type: string, enum: [included, extra], default: included }
+        price: { type: number, minimum: 0, maximum: 1000000, default: 0 }
+        sort_order: { type: integer, minimum: 0, maximum: 100000, default: 0 }
+    UpdateMenuItemRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        category_id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 150 }
+        description: { type: string, maxLength: 1000 }
+        pricing_type: { type: string, enum: [included, extra] }
+        price: { type: number, minimum: 0, maximum: 1000000 }
+        sort_order: { type: integer, minimum: 0, maximum: 100000 }
+        is_active: { type: boolean }
     Restaurant:
       type: object
       required: [id, name, vat_rate, service_charge_rate, rounding_mode, updated_at]

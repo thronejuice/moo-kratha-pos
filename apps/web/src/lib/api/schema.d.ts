@@ -373,10 +373,231 @@ export interface paths {
         patch: operations["updateTable"];
         trace?: never;
     };
+    "/admin/menu-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List menu categories (permission menu.read) */
+        get: operations["listMenuCategories"];
+        put?: never;
+        /** Create a category (permission menu.write) */
+        post: operations["createMenuCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/menu-categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an empty category (permission menu.write)
+         * @description Fails with CATEGORY_NOT_EMPTY while the category still has items.
+         */
+        delete: operations["deleteMenuCategory"];
+        options?: never;
+        head?: never;
+        /** Rename, reorder, activate or deactivate a category (permission menu.write) */
+        patch: operations["updateMenuCategory"];
+        trace?: never;
+    };
+    "/admin/menu-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List menu items (permission menu.read) */
+        get: operations["listMenuItems"];
+        put?: never;
+        /**
+         * Create a menu item (permission menu.write)
+         * @description `included` items are covered by the buffet package and must have price 0 (the default).
+         *     `extra` items are charged on top; prices include VAT and have at most 2 decimals.
+         */
+        post: operations["createMenuItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/menu-items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Get one menu item (permission menu.read) */
+        get: operations["getMenuItem"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a menu item and its image (permission menu.write)
+         * @description Hard delete. An item referenced by later phases (orders) fails with ITEM_IN_USE; deactivate it instead.
+         */
+        delete: operations["deleteMenuItem"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a menu item (permission menu.write)
+         * @description Switching to `included` resets the price to 0 unless a price is also sent (which is then rejected if non-zero).
+         */
+        patch: operations["updateMenuItem"];
+        trace?: never;
+    };
+    "/admin/menu-items/{id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload or replace the item image (permission menu.write)
+         * @description Multipart field `image`. JPEG, PNG or WebP up to 2 MB; the type is checked from the file content.
+         *     The image is re-encoded as JPEG and scaled down to at most 800 px wide.
+         */
+        put: operations["setMenuItemImage"];
+        post?: never;
+        /** Remove the item image (permission menu.write) */
+        delete: operations["removeMenuItemImage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/menu/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public menu image (no authentication)
+         * @description File names are random UUIDs returned in `image_url`; the response is immutable and cacheable.
+         */
+        get: operations["getMenuImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        MenuCategory: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            sort_order: number;
+            is_active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        MenuCategoryResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["MenuCategory"];
+        };
+        MenuCategoryListResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["MenuCategory"][];
+        };
+        CreateMenuCategoryRequest: {
+            name: string;
+            /** @default 0 */
+            sort_order: number;
+        };
+        UpdateMenuCategoryRequest: {
+            name?: string;
+            sort_order?: number;
+            is_active?: boolean;
+        };
+        MenuItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            category_id: string;
+            name: string;
+            description: string;
+            /** @enum {string} */
+            pricing_type: "included" | "extra";
+            /** @description VAT-inclusive; always 0 for included items */
+            price: number;
+            /** @description Public path of the image */
+            image_url: string | null;
+            sort_order: number;
+            is_active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        MenuItemResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["MenuItem"];
+        };
+        MenuItemListResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["MenuItem"][];
+        };
+        CreateMenuItemRequest: {
+            /** Format: uuid */
+            category_id: string;
+            name: string;
+            description?: string;
+            /**
+             * @default included
+             * @enum {string}
+             */
+            pricing_type: "included" | "extra";
+            /** @default 0 */
+            price: number;
+            /** @default 0 */
+            sort_order: number;
+        };
+        UpdateMenuItemRequest: {
+            /** Format: uuid */
+            category_id?: string;
+            name?: string;
+            description?: string;
+            /** @enum {string} */
+            pricing_type?: "included" | "extra";
+            price?: number;
+            sort_order?: number;
+            is_active?: boolean;
+        };
         Restaurant: {
             /** Format: uuid */
             id: string;
@@ -624,7 +845,7 @@ export interface components {
         };
     };
     responses: {
-        /** @description Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE. */
+        /** @description Error. Codes include UNAUTHORIZED, FORBIDDEN, FORBIDDEN_ROLE, USER_NOT_FOUND, USERNAME_TAKEN, INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, CANNOT_MODIFY_SELF, LAST_OWNER, SETTINGS_NOT_FOUND, ZONE_NOT_FOUND, ZONE_NAME_TAKEN, ZONE_NOT_EMPTY, TABLE_NOT_FOUND, TABLE_CODE_TAKEN, TABLE_IN_USE, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_NOT_EMPTY, ITEM_NOT_FOUND, ITEM_NAME_TAKEN, ITEM_IN_USE, IMAGE_TOO_LARGE (413), IMAGE_UNSUPPORTED (415), IMAGE_CORRUPT. */
         Error: {
             headers: {
                 [name: string]: unknown;
@@ -633,7 +854,7 @@ export interface components {
                 "application/json": components["schemas"]["ErrorResponse"];
             };
         };
-        /** @description Invalid request (INVALID_JSON, VALIDATION_ERROR, WEAK_PASSWORD, INVALID_ROLE, INVALID_ZONE) */
+        /** @description Invalid request (INVALID_JSON, VALIDATION_ERROR, WEAK_PASSWORD, INVALID_ROLE, INVALID_ZONE, INVALID_CATEGORY) */
         ValidationError: {
             headers: {
                 [name: string]: unknown;
@@ -1346,6 +1567,335 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listMenuCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Categories in display order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuCategoryListResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createMenuCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMenuCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuCategoryResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deleteMenuCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    updateMenuCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMenuCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuCategoryResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listMenuItems: {
+        parameters: {
+            query?: {
+                category_id?: string;
+                pricing_type?: "included" | "extra";
+                active?: boolean;
+                /** @description Case-insensitive match on the item name */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Items ordered by category then item order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItemListResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createMenuItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMenuItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItemResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getMenuItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItemResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteMenuItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    updateMenuItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMenuItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItemResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    setMenuItemImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    image: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Item with its new image_url */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItemResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+        };
+    };
+    removeMenuItemImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Item without an image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItemResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getMenuImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JPEG image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            404: components["responses"]["Error"];
         };
     };
 }

@@ -42,7 +42,10 @@ func run(log *slog.Logger) error {
 	}
 	defer func() { _ = db.Close() }()
 
-	app := server.New(server.Deps{Pinger: db, Gorm: db.Gorm, Config: cfg, Logger: log})
+	app, err := server.New(server.Deps{Pinger: db, Gorm: db.Gorm, Config: cfg, Logger: log})
+	if err != nil {
+		return err
+	}
 
 	errCh := make(chan error, 1)
 	go func() {

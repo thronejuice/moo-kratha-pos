@@ -59,6 +59,13 @@ docker compose run --rm --entrypoint /usr/local/bin/seed-admin api -username own
 - สิทธิ์: owner/admin ทำได้ทุกอย่าง, manager ดูตั้งค่า + จัดการโต๊ะ, cashier/staff ดูโต๊ะ, kitchen ไม่มีสิทธิ์
 - โซนที่ยังมีโต๊ะลบไม่ได้; โต๊ะที่ถูกอ้างอิงภายหลัง (ออเดอร์) จะลบไม่ได้และต้องปิดใช้งานแทน
 
+## เมนูอาหาร
+
+- `/admin/menu`: หมวดหมู่ + เมนู ชื่อภาษาไทยอย่างเดียว; `pricing_type` เป็น `included` (รวมในแพ็กเกจ ราคา 0) หรือ `extra` (คิดเพิ่ม ราคารวม VAT ทศนิยมไม่เกิน 2 ตำแหน่ง)
+- รูปภาพ: JPEG/PNG/WebP ไม่เกิน 2 MB ตรวจชนิดจากเนื้อไฟล์ แล้วแปลงเป็น JPEG กว้างไม่เกิน 800 px (ตัด EXIF) เก็บใน Docker volume `uploads` (`UPLOAD_DIR`) และเสิร์ฟสาธารณะที่ `/api/v1/media/menu/<uuid>.jpg`
+- สิทธิ์: owner/admin/manager แก้ไขได้, cashier/staff/kitchen ดูได้
+- ลบเมนูเป็น hard delete (ลบรูปด้วย); ถ้าภายหลังมีออเดอร์อ้างอิงจะลบไม่ได้และต้องปิดขายแทน
+
 ## พัฒนาบนเครื่อง (ประหยัด RAM: รันแค่ Postgres ใน Docker)
 
 ```bash

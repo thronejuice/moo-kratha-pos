@@ -37,6 +37,9 @@ services:
       # Browsers only send Secure cookies over HTTPS (or http://localhost). Set to false only for
       # plain-HTTP access from other machines until HTTPS is added in Phase 5.
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - uploads:/data/uploads
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -81,3 +84,4 @@ services:
 
 volumes:
   pgdata:
+  uploads:
