@@ -505,7 +505,7 @@ func (s *Service) Move(ctx context.Context, p *authz.Principal, sid, toTableID u
 }
 
 // Cancel abandons an open session (for example opened at the wrong table). The table becomes available at once.
-// Later phases refuse the cancellation once orders or payments exist.
+// It is refused while any order item is not cancelled, and later also once payments exist.
 func (s *Service) Cancel(ctx context.Context, p *authz.Principal, sid uuid.UUID, reason string, meta audit.Meta) (*Session, error) {
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
@@ -519,6 +519,15 @@ func (s *Service) Cancel(ctx context.Context, p *authz.Principal, sid uuid.UUID,
 		}
 		if !open(ss) {
 			return errNotOpen()
+		}
+		var live int64
+		err = tx.Table("order_items").Joins("JOIN orders o ON o.id = order_items.order_id").
+			Where("o.dining_session_id = ? AND order_items.status <> 'cancelled'", sid).Count(&live).Error
+		if err != nil {
+			return fmt.Errorf("count order items: %w", err)
+		}
+		if live > 0 {
+			return httpx.NewError(fiber.StatusConflict, "SESSION_HAS_ORDERS", "Cancel the ordered items first, or move the session instead")
 		}
 		upd := map[string]any{"status": StatusCancelled, "closed_at": s.now(), "closed_by": p.UserID, "cancel_reason": reason}
 		if err := tx.Model(&Session{}).Where("id = ?", sid).Updates(upd).Error; err != nil {
