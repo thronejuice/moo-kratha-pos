@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-provider";
+import { staffTicket, useLive } from "@/lib/live";
 import { api } from "@/lib/api-client";
 import { errorMessage } from "@/lib/api-errors";
 
@@ -22,7 +23,6 @@ import {
 } from "./pos-types";
 import { SessionDialog } from "./session-dialog";
 
-const POLL_MS = 5000;
 const STATUS_FILTERS: TableStatus[] = ["available", "occupied", "warning", "expired", "cleaning"];
 
 function Card({
@@ -104,11 +104,13 @@ export function PosPage() {
     setNow(Date.now());
   }, []);
 
+  const pollMs = useLive(staffTicket, load);
+
   useEffect(() => {
     alive.current = true;
     if (!canRead) return;
     const first = setTimeout(() => void load(), 0);
-    const poll = setInterval(() => void load(), POLL_MS);
+    const poll = setInterval(() => void load(), pollMs);
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => {
       alive.current = false;
@@ -116,7 +118,7 @@ export function PosPage() {
       clearInterval(poll);
       clearInterval(tick);
     };
-  }, [canRead, load]);
+  }, [canRead, load, pollMs]);
 
   if (!canRead) {
     return (

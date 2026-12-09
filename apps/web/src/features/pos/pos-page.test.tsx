@@ -7,6 +7,8 @@ import { api } from "@/lib/api-client";
 import { PosPage } from "./pos-page";
 
 let permissions: string[] = [];
+// the socket has its own test (lib/live.test.ts); here it would add API calls
+vi.mock("@/lib/live", () => ({ useLive: () => 5000, staffTicket: vi.fn(), guestTicket: vi.fn() }));
 vi.mock("@/features/auth/auth-provider", () => ({
   useAuth: () => ({ can: (p: string) => permissions.includes(p) }),
 }));

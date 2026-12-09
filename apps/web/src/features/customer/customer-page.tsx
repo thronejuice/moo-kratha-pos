@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { guestTicket, useLive } from "@/lib/live";
 import { customerApi, setCustomerToken } from "@/lib/customer-client";
 import type { components } from "@/lib/api/schema";
 
@@ -30,7 +31,6 @@ type Category = components["schemas"]["CustomerMenuCategory"];
 type Order = components["schemas"]["CustomerOrder"];
 
 type Tab = "menu" | "cart" | "orders";
-const POLL_MS = 5000;
 
 /** The page a guest lands on after scanning the QR code on the table. No sign-in. */
 export function CustomerPage() {
@@ -127,17 +127,20 @@ export function CustomerPage() {
     };
   }, [qr, resolve]);
 
+  // Before the first resolve there is no token, so the ticket request fails and is retried.
+  const pollMs = useLive(guestTicket, refresh, session?.timer.session_id);
+
   // Poll the table's state, and tick the clock for the countdown.
   const ready = session !== null;
   useEffect(() => {
     if (!ready) return;
-    const poll = setInterval(() => void refresh(), POLL_MS);
+    const poll = setInterval(() => void refresh(), pollMs);
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => {
       clearInterval(poll);
       clearInterval(tick);
     };
-  }, [ready, refresh]);
+  }, [ready, refresh, pollMs]);
 
   const sessionId = session?.timer.session_id ?? "";
   const max = session?.max_item_quantity ?? 1;

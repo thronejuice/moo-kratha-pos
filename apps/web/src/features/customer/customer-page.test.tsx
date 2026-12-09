@@ -6,6 +6,8 @@ import { customerApi } from "@/lib/customer-client";
 
 import { CustomerPage } from "./customer-page";
 
+// the socket has its own test (lib/live.test.ts); here it would add API calls
+vi.mock("@/lib/live", () => ({ useLive: () => 5000, staffTicket: vi.fn(), guestTicket: vi.fn() }));
 vi.mock("next/navigation", () => ({ useParams: () => ({ token: "qr-token" }) }));
 vi.mock("@/lib/customer-client", () => ({
   customerApi: { GET: vi.fn(), POST: vi.fn() },
