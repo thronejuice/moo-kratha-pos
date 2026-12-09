@@ -4,8 +4,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ROLE_LABELS } from "@/lib/api-errors";
+import { retrySession } from "@/lib/auth/session";
 
 import { useAuth } from "./auth-provider";
 
@@ -33,6 +35,17 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (status === "anonymous") router.replace(`/login?next=${encodeURIComponent(pathname)}`);
   }, [status, pathname, router]);
+
+  if (status === "unreachable") {
+    return (
+      <div className="mx-auto flex max-w-md flex-col gap-4 p-8">
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาตรวจสอบเครือข่ายหรือแจ้งผู้ดูแลระบบ</AlertDescription>
+        </Alert>
+        <Button onClick={() => void retrySession()}>ลองอีกครั้ง</Button>
+      </div>
+    );
+  }
 
   if (status !== "authenticated" || !user) {
     return (

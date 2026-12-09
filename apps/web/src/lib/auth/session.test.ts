@@ -119,6 +119,12 @@ describe("authFetch", () => {
 });
 
 describe("refreshSession", () => {
+  it("reports an unreachable server instead of signing out", async () => {
+    fetchMock.mockResolvedValue(json(504, {}));
+    expect(await refreshSession()).toBe(false);
+    expect(getState().status).toBe("unreachable");
+  });
+
   it("keeps the user signed in on a network error", async () => {
     setSession("tok", user);
     fetchMock.mockRejectedValue(new TypeError("offline"));
