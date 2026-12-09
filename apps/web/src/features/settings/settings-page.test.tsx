@@ -21,6 +21,10 @@ const settings = {
     vat_rate: 7,
     service_charge_rate: 0,
     rounding_mode: "none",
+    require_cleaning: true,
+    qr_max_item_quantity: 10,
+    qr_max_pending_items: 30,
+    qr_cancel_window_seconds: 60,
     updated_at: "2026-12-06T00:00:00Z",
   },
   branch: { id: "b", name: "สาขาหลัก", address: "", phone: "", updated_at: "2026-12-06T00:00:00Z" },
@@ -61,9 +65,45 @@ describe("SettingsPage", () => {
     await userEvent.click(screen.getAllByRole("button", { name: "บันทึก" })[0]);
     await waitFor(() =>
       expect(patch).toHaveBeenCalledWith("/admin/settings/restaurant", {
-        body: { name: "หมูกระทะ", vat_rate: 7, service_charge_rate: 10, rounding_mode: "none" },
+        body: {
+          name: "หมูกระทะ",
+          vat_rate: 7,
+          service_charge_rate: 10,
+          rounding_mode: "none",
+          require_cleaning: true,
+          qr_max_item_quantity: 10,
+          qr_max_pending_items: 30,
+          qr_cancel_window_seconds: 60,
+        },
       }),
     );
     expect(await screen.findByRole("status")).toHaveTextContent("บันทึกแล้ว");
+  });
+
+  it("saves the QR ordering limits and rejects out-of-range ones", async () => {
+    permissions = ["settings.read", "settings.write"];
+    patch.mockResolvedValue({ data: { success: true, data: settings } } as never);
+    render(<SettingsPage />);
+    const qty = await screen.findByLabelText(/จำนวนสูงสุดต่อรายการ/);
+    await userEvent.clear(qty);
+    await userEvent.type(qty, "0");
+    await userEvent.click(screen.getAllByRole("button", { name: "บันทึก" })[0]);
+    expect(await screen.findByRole("alert")).toHaveTextContent("ระหว่าง 1 ถึง 99");
+    expect(patch).not.toHaveBeenCalled();
+
+    await userEvent.clear(qty);
+    await userEvent.type(qty, "5");
+    const cancel = screen.getByLabelText(/ยกเลิกเองได้/);
+    await userEvent.clear(cancel);
+    await userEvent.type(cancel, "0");
+    await userEvent.click(screen.getAllByRole("button", { name: "บันทึก" })[0]);
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith(
+        "/admin/settings/restaurant",
+        expect.objectContaining({
+          body: expect.objectContaining({ qr_max_item_quantity: 5, qr_cancel_window_seconds: 0 }),
+        }),
+      ),
+    );
   });
 });
