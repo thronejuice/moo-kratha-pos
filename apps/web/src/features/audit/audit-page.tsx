@@ -25,6 +25,9 @@ const PAGE_SIZE = 25;
 export function AuditPage() {
   const { can } = useAuth();
   const [action, setAction] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [actor, setActor] = useState<{ id: string; name: string } | null>(null);
   const [offset, setOffset] = useState(0);
   const [rows, setRows] = useState<AuditLog[]>([]);
   const [total, setTotal] = useState(0);
@@ -33,13 +36,22 @@ export function AuditPage() {
 
   const load = useCallback(async () => {
     const { data, error: err } = await api.GET("/admin/audit-logs", {
-      params: { query: { action: action || undefined, limit: PAGE_SIZE, offset } },
+      params: {
+        query: {
+          action: action || undefined,
+          actor_user_id: actor?.id,
+          from: from || undefined,
+          to: to || undefined,
+          limit: PAGE_SIZE,
+          offset,
+        },
+      },
     });
     if (err || !data) return setError(errorMessage(err));
     setError(null);
     setRows(data.data);
     setTotal(data.meta.total);
-  }, [action, offset]);
+  }, [action, actor, from, to, offset]);
 
   useEffect(() => {
     if (!allowed) return;
@@ -55,21 +67,45 @@ export function AuditPage() {
     );
   }
 
+  // Any filter change starts again from the newest records.
+  const filter = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setOffset(0);
+    set(e.target.value.trim());
+  };
+
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="flex-1 text-2xl font-semibold">บันทึกการใช้งาน</h1>
+        <label className="flex items-center gap-2 text-sm">
+          ตั้งแต่วันที่
+          <Input type="date" className="w-40" value={from} onChange={filter(setFrom)} />
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          ถึงวันที่
+          <Input type="date" className="w-40" value={to} onChange={filter(setTo)} />
+        </label>
         <Input
           aria-label="กรองตามการกระทำ"
           placeholder="เช่น user.create"
           className="w-64"
           value={action}
-          onChange={(e) => {
-            setOffset(0);
-            setAction(e.target.value.trim());
-          }}
+          onChange={filter(setAction)}
         />
       </div>
+      {actor && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="self-start"
+          onClick={() => {
+            setOffset(0);
+            setActor(null);
+          }}
+        >
+          ผู้ใช้: {actor.name} ✕ เลิกกรอง
+        </Button>
+      )}
       {error && (
         <Alert variant="destructive" role="alert">
           <AlertDescription>{error}</AlertDescription>
@@ -79,6 +115,7 @@ export function AuditPage() {
         <TableHeader>
           <TableRow>
             <TableHead>เวลา</TableHead>
+            <TableHead>ผู้ใช้</TableHead>
             <TableHead>การกระทำ</TableHead>
             <TableHead>ข้อมูล</TableHead>
             <TableHead>IP</TableHead>
@@ -88,6 +125,23 @@ export function AuditPage() {
           {rows.map((r) => (
             <TableRow key={r.id}>
               <TableCell>{formatDateTime(r.created_at)}</TableCell>
+              <TableCell>
+                {r.actor_user_id && r.actor_name ? (
+                  <button
+                    type="button"
+                    className="underline"
+                    title="ดูเฉพาะผู้ใช้นี้"
+                    onClick={() => {
+                      setOffset(0);
+                      setActor({ id: r.actor_user_id!, name: r.actor_name! });
+                    }}
+                  >
+                    {r.actor_name}
+                  </button>
+                ) : (
+                  "—"
+                )}
+              </TableCell>
               <TableCell className="font-mono text-xs">{r.action}</TableCell>
               <TableCell className="font-mono text-xs">
                 {r.entity_type}

@@ -28,3 +28,12 @@
 - Table usage: one row per table plus totals. A moved party counts at its last table. Minutes run from
   opening the table to closing the bill.
 - `GET /api/v1/admin/audit-logs` also takes `from` and `to` (calendar days, not business days).
+
+## Part 2: report screen and audit review
+
+- `/admin/reports` (permission `reports.read`): four tables (daily sales, voided payments, dishes ordered, table
+  use) for a range that starts as the current business day. Each table downloads as CSV (UTF-8 with a byte order
+  mark for Excel; text that looks like a formula is prefixed with an apostrophe). Nothing refreshes by itself:
+  change a date or reload the page.
+- `/admin/audit` shows who did each action and filters by day; selecting a name shows that person's records.
+  The audit API returns `actor_name`, so a manager does not need `users.read` for this.

@@ -19,6 +19,7 @@ const NAV = [
   { href: "/admin/pricing", label: "คำนวณราคา", permission: "packages.read" },
   { href: "/admin/tables", label: "โต๊ะและโซน", permission: "tables.read" },
   { href: "/admin/settings", label: "ตั้งค่าร้าน", permission: "settings.read" },
+  { href: "/admin/reports", label: "รายงาน", permission: "reports.read" },
   { href: "/admin/audit", label: "บันทึกการใช้งาน", permission: "audit.read" },
 ];
 

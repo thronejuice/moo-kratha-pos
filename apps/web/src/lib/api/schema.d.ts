@@ -2367,6 +2367,8 @@ export interface components {
             id: string;
             /** Format: uuid */
             actor_user_id?: string;
+            /** @description Display name of the actor; empty for guests and the system */
+            actor_name?: string;
             /**
              * @example user.create
              * @example auth.login.failed

@@ -149,6 +149,18 @@ func TestAuditLogDateFilter(t *testing.T) {
 	if count("?to=2000-01-01") != 0 || count("?from=2999-01-01") != 0 {
 		t.Fatalf("a range outside the records must be empty")
 	}
+	// each record names who did it, and can be narrowed to that person
+	name, uid := o.f.addUser(t, "manager")
+	manager := o.f.mustLogin(t, name).token
+	r := o.f.do(t, "GET", "/admin/audit-logs?actor_user_id="+uid.String(), manager, nil)
+	logs := decode[[]struct {
+		ActorName string `json:"actor_name"`
+	}](t, r)
+	var want string
+	must(t, o.f.db.Raw(`SELECT display_name FROM users WHERE id = ?`, uid).Scan(&want).Error)
+	if len(logs) != 1 || logs[0].ActorName != want { // the sign-in
+		t.Fatalf("manager's records: %s", r.raw)
+	}
 	if r := o.f.do(t, "GET", "/admin/audit-logs?from=yesterday", o.admin.token, nil); r.status != 400 {
 		t.Errorf("bad date: %d", r.status)
 	}
