@@ -201,7 +201,10 @@ test("the closed table waits for cleaning until staff mark it ready", async () =
     .getByRole("navigation", { name: "เมนูหลัก" })
     .getByRole("link", { name: "โต๊ะ (POS)" })
     .click();
+  // Wait for the restored dialog, or Escape can arrive before it and close nothing.
+  await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "โต๊ะ", level: 1 }),
   ).toBeVisible();

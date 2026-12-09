@@ -89,6 +89,8 @@ docker compose run --rm --entrypoint /usr/local/bin/seed-demo api
 
 **Phase 4 (กำลังทำ):** เตือนเวลาแบบ real-time ตารางงานแจ้งเตือนอยู่ใน PostgreSQL (`session_timer_jobs`) worker เดียวในโปรเซส API ดึงงานที่ถึงเวลาด้วย `SKIP LOCKED` (รันหลาย instance ได้ ไม่ส่งซ้ำ) แล้วเก็บเป็น `notification_events` (เตือน 30/10/5 นาที, หมดเวลา, ออเดอร์จาก QR) ตั้งค่าได้ด้วย `TIMER_WORKER_ENABLED` และ `TIMER_WORKER_INTERVAL` ส่งต่อแบบ real-time ผ่าน WebSocket (`/api/v1/ws`) ด้วย ticket ใช้ครั้งเดียวอายุ 30 วินาที แยกห้องตามสาขา/โต๊ะของลูกค้า กรองตามสิทธิ์ และส่งข้อความที่พลาดย้อนหลัง 10 นาทีเมื่อเชื่อมต่อใหม่ การตัดสินใจอยู่ใน [docs/phase4.md](docs/phase4.md)
 
+**Phase 5:** จอร้าน `/monitor` (สถานะโต๊ะ เวลาถอยหลัง การแจ้งเตือนของวันนี้ เสียงเตือน), Web Push เตือนเวลาให้ลูกค้า (ต้องตั้ง `VAPID_*`), PWA และ HTTPS แบบเลือกเปิด การตัดสินใจอยู่ใน [docs/phase5.md](docs/phase5.md)
+
 ## พัฒนาบนเครื่อง (ประหยัด RAM: รันแค่ Postgres ใน Docker)
 
 ```bash

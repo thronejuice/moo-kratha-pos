@@ -80,7 +80,8 @@ describe("PackagesPage", () => {
     permissions = ["packages.read"];
     render(<PackagesPage />);
     const pk = await screen.findByRole("region", { name: "แพ็กเกจ" });
-    expect(within(pk).getByText("Standard")).toBeInTheDocument();
+    // The region renders before the data arrives, so wait for a row.
+    expect(await within(pk).findByText("Standard")).toBeInTheDocument();
     expect(within(pk).getByText("90 นาที")).toBeInTheDocument();
     expect(within(pk).getByText("15 นาที, 5 นาที")).toBeInTheDocument();
     expect(within(pk).getByText("2 รายการ")).toBeInTheDocument();

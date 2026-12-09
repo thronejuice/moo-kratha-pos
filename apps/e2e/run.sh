@@ -22,6 +22,13 @@ trap teardown EXIT
 
 # Start from a clean database so the run is repeatable.
 docker compose down -v >/dev/null 2>&1 || true
+# Throwaway VAPID keys so the guest page offers notifications. No spec lets a warning come due for a subscribed
+# browser, so nothing is sent to a real push service.
+read -r VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY < <(node -e '
+  const k = require("crypto").createECDH("prime256v1"); k.generateKeys();
+  console.log(k.getPublicKey("base64url"), k.getPrivateKey("base64url"))')
+export VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT=mailto:e2e@example.com
+
 # --wait blocks until every service with a healthcheck is healthy (the API only starts after migrations).
 docker compose up -d --build --wait
 
