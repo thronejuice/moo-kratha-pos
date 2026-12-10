@@ -414,7 +414,7 @@ func TestDemoSeed(t *testing.T) {
 	}
 	res, err := demo.SeedRestaurant(ctx, f.db, f.restaurantID)
 	must(t, err)
-	if res.Packages != 2 || res.GuestTypes != 3 || res.Categories != 7 || res.Items != 40 {
+	if res.Packages != 2 || res.GuestTypes != 3 || res.Categories != 7 || res.Items != 40 || res.Zones != 3 || res.Tables != 16 {
 		t.Fatalf("seeded: %+v", res)
 	}
 	// Standard includes pork, chicken, vegetables and meatballs (22); Premium adds beef and seafood (28).
@@ -427,7 +427,7 @@ func TestDemoSeed(t *testing.T) {
 	}
 	again, err := demo.SeedRestaurant(ctx, f.db, f.restaurantID)
 	must(t, err)
-	if again.Packages != 0 || again.GuestTypes != 0 || again.Items != 0 {
+	if again.Packages != 0 || again.GuestTypes != 0 || again.Items != 0 || again.Tables != 0 {
 		t.Errorf("second run must do nothing: %+v", again)
 	}
 

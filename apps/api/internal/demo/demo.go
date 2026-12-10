@@ -22,11 +22,13 @@ type Result struct {
 	GuestTypes int
 	Categories int
 	Items      int
+	Zones      int
+	Tables     int
 }
 
 func ptr(v int) *int { return &v }
 
-// Seed adds the demo packages, guest types and menu to the (single) restaurant if it has none yet.
+// Seed adds the demo packages, guest types, menu, zones and tables to the (single) restaurant if it has none yet.
 // VAT (7%, included) and service charge (0%) are the column defaults, so they need no seeding.
 func Seed(ctx context.Context, db *gorm.DB, appEnv string) (Result, error) {
 	if appEnv != "development" {
@@ -97,7 +99,10 @@ func SeedRestaurant(ctx context.Context, db *gorm.DB, restaurantID uuid.UUID) (R
 			}
 			res.GuestTypes = len(types)
 		}
-		return seedMenu(tx, restaurantID, &res)
+		if err := seedMenu(tx, restaurantID, &res); err != nil {
+			return err
+		}
+		return seedFloor(tx, restaurantID, &res)
 	})
 	return res, err
 }
