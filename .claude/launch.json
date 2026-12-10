@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "api",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "export PATH=$HOME/.local/go/bin:$PATH; set -a; . ./.env; set +a; cd apps/api && go run ./cmd/api"],
+      "port": 8081
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "export PATH=$HOME/.local/node/bin:$PATH; cd apps/web && pnpm dev"],
+      "port": 3000
+    }
+  ]
+}

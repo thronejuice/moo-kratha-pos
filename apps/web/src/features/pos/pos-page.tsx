@@ -49,10 +49,10 @@ function Card({
         onClick={onClick}
         disabled={disabled}
         aria-label={`โต๊ะ ${table.code} ${STATUS_LABELS[table.status]}`}
-        className={`flex h-full w-full flex-col gap-1 rounded-lg border-2 p-3 text-left ${STATUS_STYLES[table.status]}`}
+        className={`bg-card hover:border-primary/40 flex h-full w-full flex-col gap-1 rounded-lg border border-t-4 p-3 text-left transition-colors ${STATUS_STYLES[table.status]}`}
       >
-        <span className="flex items-center justify-between">
-          <span className="text-lg font-semibold">{table.code}</span>
+        <span className="flex flex-wrap items-center justify-between gap-1">
+          <span className="text-lg font-semibold break-all">{table.code}</span>
           <Badge variant="outline">{STATUS_LABELS[table.status]}</Badge>
         </span>
         <span className="text-muted-foreground text-sm">{table.seats} ที่นั่ง</span>
@@ -201,6 +201,13 @@ export function PosPage() {
             onClick={() => setStatusFilter(s)}
           >
             {s === "all" ? "ทุกสถานะ" : STATUS_LABELS[s]}
+            {board && (
+              <span aria-hidden className="tabular-nums opacity-70">
+                {s === "all"
+                  ? board.tables.length
+                  : board.tables.filter((t) => t.status === s).length}
+              </span>
+            )}
           </Button>
         ))}
       </div>

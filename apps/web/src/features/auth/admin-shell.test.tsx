@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { AdminShell } from "./admin-shell";
@@ -52,6 +53,26 @@ test("others keep the normal navigation", () => {
   render(<AdminShell>page</AdminShell>);
   expect(replace).not.toHaveBeenCalled();
   expect(screen.getByRole("link", { name: "ผู้ใช้งาน" })).toBeInTheDocument();
+});
+
+test("the menu is grouped and phones get bottom tabs with a more button", async () => {
+  render(<AdminShell>page</AdminShell>);
+  const main = screen.getByRole("navigation", { name: "เมนูหลัก" });
+  expect(within(main).getByText("จัดการร้าน")).toBeInTheDocument();
+  const tabs = screen.getByRole("navigation", { name: "เมนูลัด" });
+  expect(within(tabs).getByRole("link", { name: "โต๊ะ" })).toHaveAttribute("href", "/admin/pos");
+  const more = within(tabs).getByRole("button", { name: "เพิ่มเติม" });
+  expect(more).toHaveAttribute("aria-expanded", "false");
+  await userEvent.click(more);
+  expect(more).toHaveAttribute("aria-expanded", "true");
+  await userEvent.click(screen.getByRole("button", { name: "ปิดเมนู" }));
+  expect(more).toHaveAttribute("aria-expanded", "false");
+});
+
+test("no bottom tabs while the password must be changed", () => {
+  mustChange = true;
+  render(<AdminShell>page</AdminShell>);
+  expect(screen.queryByRole("link", { name: "โต๊ะ" })).not.toBeInTheDocument();
 });
 
 const two = [

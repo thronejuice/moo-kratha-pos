@@ -16,13 +16,13 @@ export const STATUS_LABELS: Record<TableStatus, string> = {
 };
 
 export const STATUS_STYLES: Record<TableStatus, string> = {
-  available: "border-green-600/40 bg-green-50 dark:bg-green-950/30",
-  occupied: "border-blue-600/40 bg-blue-50 dark:bg-blue-950/30",
-  warning: "border-amber-500/60 bg-amber-50 dark:bg-amber-950/30",
-  expired: "border-red-600/60 bg-red-50 dark:bg-red-950/30",
-  payment_pending: "border-purple-600/40 bg-purple-50 dark:bg-purple-950/30",
-  cleaning: "border-slate-400/60 bg-slate-100 dark:bg-slate-900/40",
-  disabled: "opacity-60",
+  available: "border-t-green-600",
+  occupied: "border-t-blue-600",
+  warning: "border-t-amber-500 bg-amber-50 dark:bg-amber-950/30",
+  expired: "border-t-red-600 bg-red-50 dark:bg-red-950/30",
+  payment_pending: "border-t-purple-600",
+  cleaning: "border-t-slate-400 bg-slate-50 dark:bg-slate-900/40",
+  disabled: "border-t-slate-300 opacity-60",
 };
 
 /** Format seconds as H:MM:SS (or M:SS under an hour). */
