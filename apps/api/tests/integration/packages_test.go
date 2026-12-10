@@ -414,12 +414,20 @@ func TestDemoSeed(t *testing.T) {
 	}
 	res, err := demo.SeedRestaurant(ctx, f.db, f.restaurantID)
 	must(t, err)
-	if res.Packages != 2 || res.GuestTypes != 3 {
+	if res.Packages != 2 || res.GuestTypes != 3 || res.Categories != 7 || res.Items != 40 || res.Zones != 3 || res.Tables != 16 {
 		t.Fatalf("seeded: %+v", res)
+	}
+	// Standard includes pork, chicken, vegetables and meatballs (22); Premium adds beef and seafood (28).
+	var standard, premium, extras int64
+	must(t, f.db.Raw(`SELECT COUNT(*) FROM package_items pi JOIN packages p ON p.id = pi.package_id WHERE p.restaurant_id = ? AND p.name = 'Standard'`, f.restaurantID).Scan(&standard).Error)
+	must(t, f.db.Raw(`SELECT COUNT(*) FROM package_items pi JOIN packages p ON p.id = pi.package_id WHERE p.restaurant_id = ? AND p.name = 'Premium'`, f.restaurantID).Scan(&premium).Error)
+	must(t, f.db.Raw(`SELECT COUNT(*) FROM menu_items WHERE restaurant_id = ? AND pricing_type = 'extra' AND price > 0`, f.restaurantID).Scan(&extras).Error)
+	if standard != 22 || premium != 28 || extras != 12 {
+		t.Errorf("package items: standard %d premium %d extras %d", standard, premium, extras)
 	}
 	again, err := demo.SeedRestaurant(ctx, f.db, f.restaurantID)
 	must(t, err)
-	if again.Packages != 0 || again.GuestTypes != 0 {
+	if again.Packages != 0 || again.GuestTypes != 0 || again.Items != 0 || again.Tables != 0 {
 		t.Errorf("second run must do nothing: %+v", again)
 	}
 

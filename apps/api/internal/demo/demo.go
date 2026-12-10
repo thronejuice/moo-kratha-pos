@@ -20,11 +20,15 @@ var ErrNotDevelopment = errors.New("demo data can only be seeded when APP_ENV=de
 type Result struct {
 	Packages   int
 	GuestTypes int
+	Categories int
+	Items      int
+	Zones      int
+	Tables     int
 }
 
 func ptr(v int) *int { return &v }
 
-// Seed adds the demo packages and guest types to the (single) restaurant if it has none yet.
+// Seed adds the demo packages, guest types, menu, zones and tables to the (single) restaurant if it has none yet.
 // VAT (7%, included) and service charge (0%) are the column defaults, so they need no seeding.
 func Seed(ctx context.Context, db *gorm.DB, appEnv string) (Result, error) {
 	if appEnv != "development" {
@@ -51,7 +55,7 @@ func FirstRestaurantID(ctx context.Context, db *gorm.DB) (uuid.UUID, error) {
 	return id, nil
 }
 
-// SeedRestaurant seeds one restaurant. It is idempotent: existing packages or guest types are left
+// SeedRestaurant seeds one restaurant. It is idempotent: existing packages, guest types or menu categories are left
 // untouched and nothing is duplicated.
 func SeedRestaurant(ctx context.Context, db *gorm.DB, restaurantID uuid.UUID) (Result, error) {
 	var res Result
@@ -95,7 +99,10 @@ func SeedRestaurant(ctx context.Context, db *gorm.DB, restaurantID uuid.UUID) (R
 			}
 			res.GuestTypes = len(types)
 		}
-		return nil
+		if err := seedMenu(tx, restaurantID, &res); err != nil {
+			return err
+		}
+		return seedFloor(tx, restaurantID, &res)
 	})
 	return res, err
 }

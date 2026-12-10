@@ -37,10 +37,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if res.Packages == 0 && res.GuestTypes == 0 {
-		fmt.Println("Packages and guest types already exist; nothing to do.")
+	if res.Packages == 0 && res.GuestTypes == 0 && res.Items == 0 && res.Tables == 0 {
+		fmt.Println("Demo data already exists; nothing to do.")
 		return nil
 	}
-	fmt.Printf("Seeded %d packages and %d guest types.\n", res.Packages, res.GuestTypes)
+	fmt.Printf("Seeded %d packages, %d guest types, %d menu categories, %d menu items, %d zones and %d tables.\n",
+		res.Packages, res.GuestTypes, res.Categories, res.Items, res.Zones, res.Tables)
 	return nil
 }
