@@ -22,7 +22,7 @@ Below the `sm` breakpoint buttons and inputs are 40px tall (44px for `lg`); from
 
 ## Navigation
 
-Admin header shows a menu toggle below `md` (`aria-expanded`), full link row from `md` up.
+From `md` up: a fixed left sidebar (`เมนูหลัก`) grouped into หน้าร้าน, จัดการร้าน and รายงาน, with branch, account and sign-out at its foot. Below `md`: a top bar with the branch name and a bottom tab bar (`เมนูลัด`: โต๊ะ, ครัว, อนุมัติ by permission, plus เพิ่มเติม, which opens the sidebar as a full-screen drawer). Background is warm cream (`--background`, `--sidebar`); cards stay white. Table cards are white with a 4px status-coloured top border; warning, expired and cleaning also tint the card.
 
 ## Rules
 

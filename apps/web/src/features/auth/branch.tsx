@@ -40,7 +40,7 @@ export function BranchPicker({ branches }: { branches: BranchRef[] }) {
   return (
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-4 p-6">
       <h1 className="text-2xl font-semibold">เลือกสาขา</h1>
-      <p className="text-muted-foreground text-sm">เลือกสาขาที่จะทำงานวันนี้ สลับได้ภายหลังจากแถบด้านบน</p>
+      <p className="text-muted-foreground text-sm">เลือกสาขาที่จะทำงานวันนี้ สลับได้ภายหลังจากเมนูด้านข้าง</p>
       {error && (
         <Alert variant="destructive" role="alert">
           <AlertDescription>{error}</AlertDescription>
