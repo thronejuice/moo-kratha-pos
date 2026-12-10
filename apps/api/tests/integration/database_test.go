@@ -2,7 +2,9 @@
 
 // Integration tests need a real PostgreSQL. Run with:
 //
-//	DATABASE_URL=postgres://... go test -tags=integration ./tests/integration/...
+//	DATABASE_URL=postgres://.../moo_kratha_test go test -tags=integration ./tests/integration/...
+//
+// The database name must end in _test: TestMigrationsUpDownUp resets it and other tests write rows.
 package integration
 
 import (
@@ -11,7 +13,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"strings"
 	"testing"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -25,11 +29,15 @@ import (
 
 func databaseURL(t *testing.T) string {
 	t.Helper()
-	url := os.Getenv("DATABASE_URL")
-	if url == "" {
+	raw := os.Getenv("DATABASE_URL")
+	if raw == "" {
 		t.Fatal("DATABASE_URL must be set for integration tests")
 	}
-	return url
+	// Refuse a working database: the suite drops every table and adds test rows.
+	if u, err := url.Parse(raw); err != nil || !strings.HasSuffix(strings.TrimPrefix(u.Path, "/"), "_test") {
+		t.Fatal("DATABASE_URL must point at a database whose name ends in _test")
+	}
+	return raw
 }
 
 func TestMigrationsUpDownUp(t *testing.T) {

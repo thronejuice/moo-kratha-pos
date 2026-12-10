@@ -132,7 +132,7 @@ Web Push ใช้ได้บน `http://localhost` หรือ HTTPS เท�
 | Lint | `golangci-lint run ./...` | `pnpm lint` |
 | Typecheck | `go vet ./...` | `pnpm typecheck` |
 | Unit test | `go test ./...` | `pnpm test` |
-| Integration | `DATABASE_URL=... go test -tags=integration ./tests/integration/...` | — |
+| Integration | `DATABASE_URL=postgres://.../moo_kratha_test go test -tags=integration ./tests/integration/...` (ชื่อ DB ต้องลงท้าย `_test` เพราะเทสต์ล้างตารางทั้งหมด) | — |
 | Coverage | `go test ./internal/... -coverpkg=./internal/... -coverprofile=coverage.out` | `pnpm test:coverage` |
 
 ## E2E ผ่านเบราว์เซอร์ (Playwright)
