@@ -154,6 +154,9 @@ func (s *Service) Create(ctx context.Context, p *authz.Principal, sid uuid.UUID,
 		if status != sessions.StatusActive && status != sessions.StatusPaymentPending {
 			return conflict("SESSION_NOT_OPEN", "This session is already closed")
 		}
+		if in.Kind == KindExtend && status != sessions.StatusActive {
+			return conflict("SESSION_NOT_ACTIVE", "Only an active session can be extended")
+		}
 		err := tx.Exec(`INSERT INTO approval_requests (id, restaurant_id, branch_id, dining_session_id, kind, payload, requested_by)
 			VALUES (?, ?, ?, ?, ?, ?::jsonb, ?)`, rid, p.RestaurantID, p.BranchID, sid, in.Kind, string(raw), p.UserID).Error
 		var pg *pgconn.PgError
@@ -189,13 +192,17 @@ func (s *Service) List(ctx context.Context, p *authz.Principal, status string) (
 	if status == "" {
 		status = StatusPending
 	}
+	// shortcut: requests of closed sessions are cancelled lazily here, not when the session closes; move it to the
+	// close/cancel paths if a request's final state is ever needed before someone lists them.
+	if err := s.db.WithContext(ctx).Exec(`UPDATE approval_requests r SET status = 'cancelled', note = 'session closed'
+		FROM dining_sessions s WHERE s.id = r.dining_session_id AND r.branch_id = ? AND r.status = 'pending'
+		AND s.status NOT IN ('active', 'payment_pending')`, p.BranchID).Error; err != nil {
+		return nil, fmt.Errorf("expire requests: %w", err)
+	}
 	where, args := " WHERE r.branch_id = ? AND r.status = ?", []any{p.BranchID, status}
 	if !p.Has("approvals.decide") {
 		where += " AND r.requested_by = ?"
 		args = append(args, p.UserID)
-	}
-	if status == StatusPending {
-		where += " AND s.status IN ('active', 'payment_pending')"
 	}
 	var rows []row
 	if err := s.db.WithContext(ctx).Raw(selectView+where+" ORDER BY r.created_at DESC LIMIT 200", args...).Scan(&rows).Error; err != nil {
@@ -249,7 +256,11 @@ func (s *Service) Decide(ctx context.Context, p *authz.Principal, rid uuid.UUID,
 		if approve {
 			status, action = StatusApproved, "approval.approve"
 			if err := s.apply(ctx, tx, p, r, meta); err != nil {
-				return err
+				var app *httpx.AppError
+				if errors.As(err, &app) {
+					return err
+				}
+				return fmt.Errorf("apply approved request: %w", err)
 			}
 		}
 		if err := tx.Exec(`UPDATE approval_requests SET status = ?, decided_by = ?, decided_at = NOW(), note = NULLIF(?, '') WHERE id = ?`,
@@ -292,7 +303,7 @@ func (s *Service) Cancel(ctx context.Context, p *authz.Principal, rid uuid.UUID,
 		if r.RequestedBy != p.UserID {
 			return notFound()
 		}
-		if err := tx.Exec(`UPDATE approval_requests SET status = ?, decided_by = ?, decided_at = NOW() WHERE id = ?`, StatusCancelled, p.UserID, rid).Error; err != nil {
+		if err := tx.Exec(`UPDATE approval_requests SET status = ?, decided_at = NOW() WHERE id = ?`, StatusCancelled, rid).Error; err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, entry(p, "approval.cancel", rid, map[string]any{"session_id": r.SessionID, "kind": r.Kind}, meta))

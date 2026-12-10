@@ -40,7 +40,7 @@ export function ApprovalsPage() {
     setRows(res.data.data);
   }, []);
 
-  const pollMs = useLive(staffTicket, load);
+  const pollMs = useLive(staffTicket, () => (canDecide ? load() : undefined));
 
   useEffect(() => {
     alive.current = true;
@@ -64,8 +64,8 @@ export function ApprovalsPage() {
         : "/pos/approval-requests/{id}/reject",
       { params: { path: { id: r.id } }, body: note ? { note } : {} },
     );
-    setBusy(null);
     await load();
+    setBusy(null);
     if (res.error) setError(errorMessage(res.error)); // after load, which clears the error
   }
 

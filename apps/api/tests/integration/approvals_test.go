@@ -269,3 +269,26 @@ func TestApprovalsStayInTheirBranch(t *testing.T) {
 		t.Errorf("foreign session request: %d %s", r.status, r.raw)
 	}
 }
+
+func TestExtendNeedsAnActiveSession(t *testing.T) {
+	a := newApprovalFixture(t)
+	a.readyToPay(t) // payment_pending
+	if r := a.request(t, a.staff.token, extendReq(15)); r.status != 409 || r.env.code() != "SESSION_NOT_ACTIVE" {
+		t.Fatalf("extend on payment_pending: %d %s", r.status, r.raw)
+	}
+	a.mustRequest(t, a.cashier.token, discountReq("percent", 5)) // a discount is fine
+}
+
+func TestRequestsOfClosedSessionsAreCancelled(t *testing.T) {
+	a := newApprovalFixture(t)
+	req := a.mustRequest(t, a.cashier.token, discountReq("percent", 5))
+	must(t, a.f.db.Exec(`UPDATE dining_sessions SET status = 'cancelled' WHERE id = ?`, a.sess.ID).Error)
+	if got := a.list(t, a.manager.token); len(got) != 0 {
+		t.Fatalf("still pending: %+v", got)
+	}
+	var status string
+	must(t, a.f.db.Raw(`SELECT status FROM approval_requests WHERE id = ?`, req.ID).Row().Scan(&status))
+	if status != "cancelled" {
+		t.Fatalf("status %s", status)
+	}
+}

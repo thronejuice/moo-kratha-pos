@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,9 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/features/users/native-select";
 import { api } from "@/lib/api-client";
 import { errorMessage } from "@/lib/api-errors";
+import type { components } from "@/lib/api/schema";
+
+type Request = components["schemas"]["ApprovalRequest"];
 
 /** Ask a manager to approve a discount or a time extension this user may not give directly. */
 export function RequestDialog({
@@ -34,6 +37,28 @@ export function RequestDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  // The caller's own waiting request of this kind for this table, if any: shown instead of the form.
+  const [waiting, setWaiting] = useState<Request | null | undefined>(undefined);
+
+  useEffect(() => {
+    void api
+      .GET("/pos/approval-requests", { params: { query: { status: "pending" } } })
+      .then((res) => {
+        const mine = res.data?.data.find((r) => r.session_id === sessionId && r.kind === kind);
+        setWaiting(mine ?? null);
+      });
+  }, [sessionId, kind]);
+
+  async function cancel(r: Request) {
+    setBusy(true);
+    const { error: err } = await api.POST("/pos/approval-requests/{id}/cancel", {
+      params: { path: { id: r.id } },
+    });
+    setBusy(false);
+    if (err) return setError(errorMessage(err));
+    setError(null);
+    setWaiting(null);
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -70,6 +95,10 @@ export function RequestDialog({
           )}
           {sent ? (
             <p role="status">ส่งคำขอแล้ว รอผู้จัดการอนุมัติ</p>
+          ) : waiting === undefined ? (
+            <p>กำลังโหลด…</p>
+          ) : waiting ? (
+            <p role="status">มีคำขอนี้รอผู้จัดการอนุมัติอยู่แล้ว: {waiting.reason}</p>
           ) : (
             <>
               {kind === "discount" ? (
@@ -122,12 +151,21 @@ export function RequestDialog({
             </>
           )}
           <DialogFooter>
-            {sent ? (
+            {waiting ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => void cancel(waiting)}
+              >
+                ยกเลิกคำขอ
+              </Button>
+            ) : sent ? (
               <Button type="button" onClick={onClose}>
                 ปิด
               </Button>
             ) : (
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" disabled={busy || waiting === undefined}>
                 {busy ? "กำลังส่ง…" : "ส่งคำขอ"}
               </Button>
             )}

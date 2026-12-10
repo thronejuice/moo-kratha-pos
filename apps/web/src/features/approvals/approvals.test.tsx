@@ -90,11 +90,28 @@ describe("ApprovalsPage", () => {
 });
 
 describe("RequestDialog", () => {
+  beforeEach(() => {
+    pending = [];
+  });
+
+  it("shows the caller's waiting request and lets them cancel it", async () => {
+    pending = [req({ kind: "extend", payload: { minutes: 30, reason: "slow" }, reason: "slow" })];
+    const user = userEvent.setup();
+    render(<RequestDialog sessionId="s1" kind="extend" onClose={() => {}} />);
+    expect(await screen.findByText(/รอผู้จัดการอนุมัติอยู่แล้ว: slow/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "ส่งคำขอ" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "ยกเลิกคำขอ" }));
+    expect(post).toHaveBeenCalledWith("/pos/approval-requests/{id}/cancel", {
+      params: { path: { id: "r1" } },
+    });
+    expect(await screen.findByRole("button", { name: "ส่งคำขอ" })).toBeInTheDocument();
+  });
+
   it("sends a discount request", async () => {
     const user = userEvent.setup();
     render(<RequestDialog sessionId="s1" kind="discount" onClose={() => {}} />);
-    await user.type(screen.getByLabelText("ค่าส่วนลด"), "10");
-    await user.type(screen.getByLabelText("เหตุผล"), "regular");
+    await user.type(await screen.findByLabelText("ค่าส่วนลด"), "10");
+    await user.type(await screen.findByLabelText("เหตุผล"), "regular");
     await user.click(screen.getByRole("button", { name: "ส่งคำขอ" }));
     expect(post).toHaveBeenCalledWith("/pos/sessions/{id}/approval-requests", {
       params: { path: { id: "s1" } },
@@ -106,7 +123,7 @@ describe("RequestDialog", () => {
   it("sends an extension request", async () => {
     const user = userEvent.setup();
     render(<RequestDialog sessionId="s1" kind="extend" onClose={() => {}} />);
-    await user.type(screen.getByLabelText("เหตุผล"), "slow kitchen");
+    await user.type(await screen.findByLabelText("เหตุผล"), "slow kitchen");
     await user.click(screen.getByRole("button", { name: "ส่งคำขอ" }));
     expect(post).toHaveBeenCalledWith("/pos/sessions/{id}/approval-requests", {
       params: { path: { id: "s1" } },
@@ -117,7 +134,7 @@ describe("RequestDialog", () => {
   it("needs a reason and does not call the API without one", async () => {
     const user = userEvent.setup();
     render(<RequestDialog sessionId="s1" kind="extend" onClose={() => {}} />);
-    await user.click(screen.getByRole("button", { name: "ส่งคำขอ" }));
+    await user.click(await screen.findByRole("button", { name: "ส่งคำขอ" }));
     expect(screen.getByRole("alert")).toHaveTextContent("เหตุผล");
     expect(post).not.toHaveBeenCalled();
   });
@@ -126,7 +143,7 @@ describe("RequestDialog", () => {
     post.mockResolvedValue({ error: { error: { code: "REQUEST_PENDING" } } } as never);
     const user = userEvent.setup();
     render(<RequestDialog sessionId="s1" kind="extend" onClose={() => {}} />);
-    await user.type(screen.getByLabelText("เหตุผล"), "x");
+    await user.type(await screen.findByLabelText("เหตุผล"), "x");
     await user.click(screen.getByRole("button", { name: "ส่งคำขอ" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("รออนุมัติอยู่แล้ว");
   });
