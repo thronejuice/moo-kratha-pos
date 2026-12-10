@@ -429,6 +429,19 @@ func (s *Service) SetGuests(ctx context.Context, p *authz.Principal, sid uuid.UU
 // Extend adds minutes to an active session. The new end is counted from the later of the old end and now,
 // so extending a long-expired session does not waste the extension.
 func (s *Service) Extend(ctx context.Context, p *authz.Principal, sid uuid.UUID, minutes int, reason string, meta audit.Meta) (*Session, error) {
+	var out *Session
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) (err error) {
+		out, err = s.ExtendTx(ctx, tx, p, sid, minutes, reason, meta)
+		return err
+	})
+	if err != nil {
+		return nil, wrap(err, "extend session")
+	}
+	return out, nil
+}
+
+// ExtendTx is Extend inside the caller's transaction; errors are not wrapped.
+func (s *Service) ExtendTx(ctx context.Context, tx *gorm.DB, p *authz.Principal, sid uuid.UUID, minutes int, reason string, meta audit.Meta) (*Session, error) {
 	allowed := false
 	for _, m := range AllowedExtensions {
 		allowed = allowed || m == minutes
@@ -438,7 +451,7 @@ func (s *Service) Extend(ctx context.Context, p *authz.Principal, sid uuid.UUID,
 	}
 	reason = strings.TrimSpace(reason)
 	var out *Session
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := func() error {
 		ss, err := s.session(ctx, tx, p, sid, true)
 		if err != nil {
 			return err
@@ -477,9 +490,9 @@ func (s *Service) Extend(ctx context.Context, p *authz.Principal, sid uuid.UUID,
 		}
 		return audit.Record(ctx, tx, entry(p, "session.extend", "dining_session", sid,
 			map[string]any{"expires_at": ss.ExpiresAt}, map[string]any{"expires_at": next, "minutes": minutes, "reason": reason}, meta))
-	})
+	}()
 	if err != nil {
-		return nil, wrap(err, "extend session")
+		return nil, err
 	}
 	return out, nil
 }

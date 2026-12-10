@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RequestDialog } from "@/features/approvals/request-dialog";
 import { useAuth } from "@/features/auth/auth-provider";
 import { NativeSelect } from "@/features/users/native-select";
 import { api } from "@/lib/api-client";
@@ -50,6 +51,7 @@ export function PaymentPanel({
   const [reason, setReason] = useState("");
   const [voiding, setVoiding] = useState<string | null>(null);
   const [voidReason, setVoidReason] = useState("");
+  const [asking, setAsking] = useState(false);
 
   const canRead = can("payments.read");
   const canWrite = can("payments.write");
@@ -214,6 +216,21 @@ export function PaymentPanel({
                 ใช้ส่วนลด
               </Button>
             </form>
+          )}
+
+          {!can("payments.discount") && can("approvals.request") && !paidOnce && (
+            <div>
+              <Button size="sm" variant="outline" onClick={() => setAsking(true)}>
+                ขออนุมัติส่วนลด
+              </Button>
+              {asking && (
+                <RequestDialog
+                  sessionId={sessionId}
+                  kind="discount"
+                  onClose={() => setAsking(false)}
+                />
+              )}
+            </div>
           )}
 
           {payments.length > 0 && (

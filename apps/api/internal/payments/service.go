@@ -168,6 +168,19 @@ func (s *Service) Resume(ctx context.Context, p *authz.Principal, sid uuid.UUID,
 
 // SetDiscount sets or replaces the bill's single discount. An amount larger than the subtotal is refused.
 func (s *Service) SetDiscount(ctx context.Context, p *authz.Principal, sid uuid.UUID, in DiscountInput, meta audit.Meta) (*orders.Bill, error) {
+	var out *orders.Bill
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) (err error) {
+		out, err = s.SetDiscountTx(ctx, tx, p, sid, in, meta)
+		return err
+	})
+	if err != nil {
+		return nil, wrap(err, "set discount")
+	}
+	return out, nil
+}
+
+// SetDiscountTx is SetDiscount inside the caller's transaction; errors are not wrapped.
+func (s *Service) SetDiscountTx(ctx context.Context, tx *gorm.DB, p *authz.Principal, sid uuid.UUID, in DiscountInput, meta audit.Meta) (*orders.Bill, error) {
 	in.Reason = strings.TrimSpace(in.Reason)
 	switch {
 	case in.Reason == "":
@@ -180,7 +193,7 @@ func (s *Service) SetDiscount(ctx context.Context, p *authz.Principal, sid uuid.
 		return nil, errValidation("a percent discount cannot exceed 100")
 	}
 	var out *orders.Bill
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := func() error {
 		ss, err := s.lock(ctx, tx, p, sid)
 		if err != nil {
 			return err
@@ -210,9 +223,9 @@ func (s *Service) SetDiscount(ctx context.Context, p *authz.Principal, sid uuid.
 		}
 		return audit.Record(ctx, tx, entry(p, "discount.set", "dining_session", sid,
 			before.DiscountInfo, map[string]any{"kind": in.Kind, "value": in.Value, "reason": in.Reason, "total": out.Total}, meta))
-	})
+	}()
 	if err != nil {
-		return nil, wrap(err, "set discount")
+		return nil, err
 	}
 	return out, nil
 }

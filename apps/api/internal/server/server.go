@@ -11,6 +11,7 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/requestid"
 	"gorm.io/gorm"
 
+	"moo-kratha-pos/api/internal/approvals"
 	"moo-kratha-pos/api/internal/audit"
 	"moo-kratha-pos/api/internal/auth"
 	"moo-kratha-pos/api/internal/branches"
@@ -95,6 +96,7 @@ func New(d Deps) (*fiber.App, error) {
 	orders.NewHandler(d.Gorm, loc).Register(pos)
 	calls.NewHandler(calls.NewService(d.Gorm)).Register(pos)
 	payments.NewHandler(d.Gorm, loc).Register(pos)
+	approvals.NewHandler(d.Gorm, loc).Register(pos)
 	hub.RegisterStaffTicket(pos)
 	realtime.RegisterNotifications(pos, d.Gorm, loc)
 	hub.Register(v1, func(ctx context.Context, id *realtime.Identity, after int64) ([]notify.Event, error) {

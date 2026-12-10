@@ -93,6 +93,20 @@ describe("PaymentPanel", () => {
     });
   });
 
+  it("a cashier without the discount permission asks for approval instead", async () => {
+    permissions = ["payments.read", "payments.write", "approvals.request"];
+    panel("payment_pending");
+    expect(await screen.findByRole("button", { name: "ขออนุมัติส่วนลด" })).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "ส่วนลด" })).not.toBeInTheDocument();
+  });
+
+  it("a manager with the discount permission sees the direct form and no request button", async () => {
+    permissions = ["payments.read", "payments.write", "payments.discount"];
+    panel("payment_pending");
+    expect(await screen.findByRole("form", { name: "ส่วนลด" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "ขออนุมัติส่วนลด" })).not.toBeInTheDocument();
+  });
+
   it("takes a cash payment and shows the change", async () => {
     permissions = ["payments.read", "payments.write"];
     const user = userEvent.setup();
